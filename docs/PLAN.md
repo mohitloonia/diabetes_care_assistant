@@ -10,7 +10,7 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] First test passes
 - [x] `git init`
 - [x] First commit
-- [ ] Create GitHub repo and push
+- [x] Create GitHub repo and push
 
 ## 2. Insights (EDA on CDC data)
 - [ ] Download CDC Diabetes Health Indicators into `data/`
