@@ -1,0 +1,29 @@
+# Data and trained models: too big, and data has its own licences
+data/
+models/
+*.pth
+*.pt
+*.pkl
+*.joblib
+*.index
+
+# Secrets: never on GitHub
+.env
+kaggle.json
+
+# Virtual environment and Python caches
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Logs and notebook checkpoints
+logs/
+.ipynb_checkpoints/
+
+# Editor / OS files
+.vscode/
+.DS_Store
+Thumbs.db

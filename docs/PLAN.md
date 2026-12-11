@@ -1,0 +1,58 @@
+# Build plan
+
+Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
+
+## 1. Setup
+- [x] Install Python 3.11
+- [x] Folder structure, CLAUDE.md, README, .gitignore, .env.example
+- [x] `config.py`, `logger.py`, `exception.py`
+- [x] Virtual environment, basic packages, `requirements.txt`
+- [x] First test passes
+- [x] `git init`
+- [x] First commit
+- [ ] Create GitHub repo and push
+
+## 2. Insights (EDA on CDC data)
+- [ ] Download CDC Diabetes Health Indicators into `data/`
+- [ ] `notebooks/01_eda.ipynb`: class balance, distributions, correlations
+- [ ] Statistical tests (e.g. chi-square, t-test) on key features
+- [ ] Write down 4-5 key findings for the app tab
+
+## 3. Risk check (ML)
+- [ ] Data loading and preprocessing functions in `src/diabetes_care/risk/`
+- [ ] Baseline model (logistic regression)
+- [ ] XGBoost, handle class imbalance, tune for recall
+- [ ] Report recall, precision, confusion matrix
+- [ ] "Uncertain, needs expert review" for low-confidence results
+- [ ] SHAP explanation for each prediction
+- [ ] `predict_risk()` + test
+
+## 4. Food log (NLP)
+- [ ] Find and clean an Indian food nutrition dataset
+- [ ] Parse meal text into food + quantity (spaCy)
+- [ ] Fuzzy match food names (RapidFuzz)
+- [ ] Carb estimate per meal + test
+
+## 5. Guideline chatbot (RAG)
+- [ ] Collect guideline PDFs into `docs/guidelines/`
+- [ ] Split into chunks, embed (sentence-transformers), index (FAISS)
+- [ ] Retrieve + answer with an LLM, citing the source
+- [ ] Say "I don't know" when the documents don't cover it + test
+
+## 6. Eye screening (DL, on Kaggle)
+- [ ] Kaggle account, notebook that clones this repo
+- [ ] Data pipeline and EfficientNet training on APTOS 2019
+- [ ] Evaluate recall, precision, confusion matrix
+- [ ] Grad-CAM heatmaps
+- [ ] Upload model to Hugging Face Hub
+- [ ] `predict_retina()` on laptop using `data/samples/` + test
+
+## 7. App
+- [ ] FastAPI endpoints in `api/main.py`
+- [ ] Streamlit app with 4 tabs in `app/streamlit_app.py`
+- [ ] Disclaimer on every result
+
+## 8. Deploy
+- [ ] Dockerfile
+- [ ] Hugging Face Spaces
+- [ ] Final README with screenshots and live link

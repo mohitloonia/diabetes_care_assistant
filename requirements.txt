@@ -1,0 +1,15 @@
+# Pinned versions so the project installs the same way everywhere.
+# Each module adds its own packages here when we build it.
+
+# Data
+numpy==2.4.6
+pandas==3.1.2
+
+# Notebooks
+jupyter==1.1.1
+
+# Secrets from .env
+python-dotenv==1.2.4
+
+# Testing
+pytest==9.2.0
