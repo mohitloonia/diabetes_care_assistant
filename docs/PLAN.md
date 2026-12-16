@@ -13,10 +13,10 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Create GitHub repo and push
 
 ## 2. Insights (EDA on CDC data)
-- [ ] Download CDC Diabetes Health Indicators into `data/`
-- [ ] `notebooks/01_eda.ipynb`: class balance, distributions, correlations
-- [ ] Statistical tests (e.g. chi-square, t-test) on key features
-- [ ] Write down 4-5 key findings for the app tab
+- [x] Download CDC Diabetes Health Indicators into `data/` (`risk/data.py` + test)
+- [x] `notebooks/01_eda.ipynb`: class balance, distributions, correlations
+- [x] Statistical tests (chi-square, Mann-Whitney U, effect sizes) on key features
+- [x] Write down 4-5 key findings for the app tab
 
 ## 3. Risk check (ML)
 - [ ] Data loading and preprocessing functions in `src/diabetes_care/risk/`
