@@ -19,6 +19,11 @@ xgboost==3.2.0
 shap==0.51.0
 joblib==1.6.0
 
+# Food log: tokenizing meal text, fuzzy food matching, reading INDB Excel
+spacy==3.8.21
+rapidfuzz==4.0.1
+openpyxl==3.1.5
+
 # Notebooks
 jupyter==1.1.1
 

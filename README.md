@@ -13,6 +13,14 @@ A web app that supports people living with, or at risk of, diabetes:
 > **This is not a diagnosis. Please consult a doctor.**
 > The app is a decision-support and learning project, not a medical device.
 
+## Data sources
+- **CDC Diabetes Health Indicators** (BRFSS 2015), via the UCI Machine Learning Repository (dataset 891).
+- **Indian Nutrient Databank (INDB)**: Vijayakumar et al., *Current Developments in Nutrition*, 2024.
+  Data and code: [github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-).
+  Built mainly from the ICMR-NIN Indian Food Composition Tables.
+
+Datasets are downloaded by the code and are not stored in this repository.
+
 ## Status
 Work in progress. See [docs/PLAN.md](docs/PLAN.md).
 

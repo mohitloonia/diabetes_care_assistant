@@ -29,10 +29,10 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [ ] Upload trained model to Hugging Face Hub (with the app step)
 
 ## 4. Food log (NLP)
-- [ ] Find and clean an Indian food nutrition dataset
-- [ ] Parse meal text into food + quantity (spaCy)
-- [ ] Fuzzy match food names (RapidFuzz)
-- [ ] Carb estimate per meal + test
+- [x] Find and clean an Indian food nutrition dataset (INDB; validated, fried-food weights flagged)
+- [x] Parse meal text into food + quantity (spaCy)
+- [x] Fuzzy match food names (RapidFuzz), measured on a 50-name test set
+- [x] Carb estimate per meal + test (`estimate_carbs()`)
 
 ## 5. Guideline chatbot (RAG)
 - [ ] Collect guideline PDFs into `docs/guidelines/`
@@ -52,6 +52,9 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [ ] FastAPI endpoints in `api/main.py`
 - [ ] Streamlit app with 4 tabs in `app/streamlit_app.py`
 - [ ] Disclaimer on every result
+
+## Optional extra (after step 7)
+- [ ] Let the chatbot call the food log as a tool, for questions like "Is my lunch of 2 chapati and dal okay?"
 
 ## 8. Deploy
 - [ ] Dockerfile
