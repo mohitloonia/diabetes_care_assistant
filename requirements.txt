@@ -13,6 +13,12 @@ matplotlib==3.11.2
 seaborn==0.13.2
 scipy==1.17.1
 
+# Risk model: training, saving, explaining
+scikit-learn==1.9.1
+xgboost==3.2.0
+shap==0.51.0
+joblib==1.6.0
+
 # Notebooks
 jupyter==1.1.1
 

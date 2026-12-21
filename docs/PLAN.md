@@ -19,13 +19,14 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Write down 4-5 key findings for the app tab
 
 ## 3. Risk check (ML)
-- [ ] Data loading and preprocessing functions in `src/diabetes_care/risk/`
-- [ ] Baseline model (logistic regression)
-- [ ] XGBoost, handle class imbalance, tune for recall
-- [ ] Report recall, precision, confusion matrix
-- [ ] "Uncertain, needs expert review" for low-confidence results
-- [ ] SHAP explanation for each prediction
-- [ ] `predict_risk()` + test
+- [x] Data loading and preprocessing functions in `src/diabetes_care/risk/`
+- [x] Baseline model (logistic regression)
+- [x] XGBoost, handle class imbalance, tune for recall
+- [x] Report recall, precision, confusion matrix (`notebooks/02_risk_model.ipynb`)
+- [x] "Uncertain, needs expert review" for low-confidence results
+- [x] SHAP explanation for each prediction
+- [x] `predict_risk()` + test
+- [ ] Upload trained model to Hugging Face Hub (with the app step)
 
 ## 4. Food log (NLP)
 - [ ] Find and clean an Indian food nutrition dataset

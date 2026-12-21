@@ -16,6 +16,15 @@ from diabetes_care.logger import logging
 UCI_DATASET_ID = 891
 CDC_CSV_PATH = DATA_DIR / "cdc_diabetes.csv"
 TARGET = "Diabetes_binary"
+RANDOM_STATE = 42  # fixed seed so every run gives the same split
+
+# The 21 input features, in the order the model expects them.
+FEATURES = [
+    "HighBP", "HighChol", "CholCheck", "BMI", "Smoker", "Stroke",
+    "HeartDiseaseorAttack", "PhysActivity", "Fruits", "Veggies",
+    "HvyAlcoholConsump", "AnyHealthcare", "NoDocbcCost", "GenHlth",
+    "MentHlth", "PhysHlth", "DiffWalk", "Sex", "Age", "Education", "Income",
+]
 
 
 def download_cdc_data(path=CDC_CSV_PATH) -> None:
@@ -49,3 +58,33 @@ def load_cdc_data(path=CDC_CSV_PATH) -> pd.DataFrame:
         return df
     except Exception as e:
         raise CustomException(e, sys) from e
+
+
+def remove_duplicates(df: pd.DataFrame) -> pd.DataFrame:
+    """Drop exact duplicate rows so the same row can't be in train and test."""
+    before = len(df)
+    df = df.drop_duplicates().reset_index(drop=True)
+    logging.info(f"Removed {before - len(df):,} duplicate rows, {len(df):,} left")
+    return df
+
+
+def split_data(df: pd.DataFrame):
+    """Split into 70% train, 15% validation, 15% test.
+
+    Stratified: every part keeps the same % of diabetic people.
+    Returns X_train, X_val, X_test, y_train, y_val, y_test.
+    """
+    # Imported here so loading data doesn't require scikit-learn.
+    from sklearn.model_selection import train_test_split
+
+    X, y = df[FEATURES], df[TARGET]
+
+    # First cut off 30%, then split that 30% in half: 15% val, 15% test.
+    X_train, X_rest, y_train, y_rest = train_test_split(
+        X, y, test_size=0.30, stratify=y, random_state=RANDOM_STATE
+    )
+    X_val, X_test, y_val, y_test = train_test_split(
+        X_rest, y_rest, test_size=0.50, stratify=y_rest, random_state=RANDOM_STATE
+    )
+    logging.info(f"Split sizes: train {len(X_train):,}, val {len(X_val):,}, test {len(X_test):,}")
+    return X_train, X_val, X_test, y_train, y_val, y_test
