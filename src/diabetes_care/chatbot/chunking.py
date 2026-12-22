@@ -31,5 +31,8 @@ def chunk_pages(doc_key: str, pages: list[dict]) -> list[dict]:
     chunks = []
     for page in pages:
         for text in split_words(page["text"]):
-            chunks.append({"doc_key": doc_key, "page": page["page"], "text": text})
+            chunk = {"doc_key": doc_key, "page": page["page"], "text": text}
+            if "section" in page:  # flowchart box name, shown with the source
+                chunk["section"] = page["section"]
+            chunks.append(chunk)
     return chunks

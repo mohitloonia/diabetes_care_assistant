@@ -27,6 +27,7 @@ Rules:
 - If the question asks for something these health guidelines are not about (a recipe, a product, general knowledge), reply with exactly {NOT_FOUND}.
 - If the passages do not contain the answer, reply with exactly {NOT_FOUND} and nothing else.
 - Before saying the guidelines don't mention something, read every passage again. Only if no passage names it, say so in your first sentence and then give only the general guidance that directly applies. Never say "yes" or "no" about something no passage names.
+- Stop after the cited facts. Do not end with a summary or conclusion of your own (such as "so it is not suitable for people with diabetes"): a conclusion that no passage states is not allowed.
 - After every sentence, cite the passage(s) it comes from with square brackets, like [1] or [2][3]. Every sentence needs a citation.
 - Do not tell the person which medicine or dose to take, or to change their treatment. Only report what the guideline says in general.
 - Write 2 to 5 short, simple sentences in plain English. No headings.
@@ -43,7 +44,10 @@ def tidy_answer(text: str) -> str:
 
 def build_prompt(question: str, passages: list[dict]) -> str:
     """The question plus the numbered passages, as one user message."""
-    blocks = [f"[{i}] ({p['title']}, page {p['page']})\n{p['text']}" for i, p in enumerate(passages, start=1)]
+    blocks = []
+    for i, p in enumerate(passages, start=1):
+        where = f"page {p['page']}" + (f", {p['section']}" if p.get("section") else "")
+        blocks.append(f"[{i}] ({p['title']}, {where})\n{p['text']}")
     return "Passages:\n\n" + "\n\n".join(blocks) + f"\n\nQuestion: {question}"
 
 

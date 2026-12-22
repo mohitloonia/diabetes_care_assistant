@@ -69,8 +69,22 @@ def safety_check(question: str) -> str | None:
 
 
 def source_list(passages: list[dict]) -> list[dict]:
-    return [{"title": p["title"], "page": p["page"], "text": p["text"], "score": p["score"]}
-            for p in passages]
+    keys = ("title", "page", "section", "text", "score")  # "section" only for flowchart boxes
+    return [{k: p[k] for k in keys if k in p} for p in passages]
+
+
+NUMBER_PATTERN = re.compile(r"\d+(?:\.\d+)?")
+
+
+def unsupported_numbers(answer: str, cited: list[dict]) -> list[str]:
+    """Numbers in the answer that appear in none of the cited passages.
+
+    A wrong number is the most dangerous kind of mistake in a health answer, and this
+    check is exact: if "130" is in the answer, "130" must be in a cited passage.
+    """
+    answer = CITATION_PATTERN.sub("", answer)  # [1], [2] are citations, not facts
+    source_numbers = set(NUMBER_PATTERN.findall(" ".join(p["text"] for p in cited)))
+    return [n for n in NUMBER_PATTERN.findall(answer) if n not in source_numbers]
 
 
 def reply(mode: str, answer: str, sources: list[dict] | None = None) -> dict:
@@ -109,6 +123,10 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
 
         # Show only the passages the answer actually cites, keeping their [n] numbers meaningful.
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(passages)})
+        missing = unsupported_numbers(text, [passages[n - 1] for n in cited])
+        if missing:  # a number the cited passages don't contain: don't show the answer
+            logging.warning(f"Numbers {missing} not in the cited passages, showing sources instead: {text[:200]}")
+            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
         sources = [{**source_list([passages[n - 1]])[0], "number": n} for n in cited]
         return reply("answer", text, sources)
     except Exception as e:

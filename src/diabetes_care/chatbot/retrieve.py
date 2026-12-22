@@ -6,6 +6,7 @@ Usage:
 """
 
 import json
+import re
 import sys
 from functools import lru_cache
 from typing import Callable
@@ -18,6 +19,31 @@ from diabetes_care.chatbot.index import CHUNKS_PATH, INDEX_PATH, embed_passages,
 from diabetes_care.exception import CustomException
 
 TOP_K = 5
+
+# People say "before meals"; the guidelines say "pre-prandial". The embedding model doesn't
+# always connect the two, so we add the guideline's own words to the question before searching.
+# Each pattern -> the words the documents use. Plain "sugar" is left alone: in diet questions
+# it means table sugar, not blood glucose.
+MEDICAL_TERMS = {
+    r"before (?:meals?|food|eating)": "pre-prandial capillary plasma glucose target",
+    r"after (?:meals?|food|eating)": "post-prandial capillary plasma glucose target",
+    r"empty stomach": "fasting plasma glucose",
+    r"low (?:blood )?sugar|sugar (?:is )?(?:low|drops?)": "hypoglycaemia",
+    r"high (?:blood )?sugar|sugar (?:is )?high": "hyperglycaemia",
+    r"blood sugar|sugar levels?|sugar test": "plasma glucose",
+    r"\beyes?\b": "retinopathy retinal examination",
+    r"\bkidneys?\b": "nephropathy renal",
+    r"\bfeet\b|\bfoot\b": "foot examination",
+    r"pregnan": "gestational diabetes",
+    r"\bbp\b": "blood pressure",
+    r"cholesterol": "lipid profile LDL",
+}
+
+
+def expand_query(question: str) -> str:
+    """Add guideline words for everyday words, e.g. 'before meals' -> '... (pre-prandial plasma glucose)'."""
+    extra = [terms for pattern, terms in MEDICAL_TERMS.items() if re.search(pattern, question, re.IGNORECASE)]
+    return f"{question} ({'; '.join(extra)})" if extra else question
 
 
 class Retriever:
@@ -37,7 +63,7 @@ class Retriever:
 
     def search(self, question: str, k: int = TOP_K) -> list[dict]:
         """The k closest chunks, best first, each with its similarity score."""
-        scores, ids = self.index.search(self.embed_query(question), k)
+        scores, ids = self.index.search(self.embed_query(expand_query(question)), k)
         results = []
         for score, i in zip(scores[0], ids[0]):
             if i == -1:  # FAISS pads with -1 when the index has fewer than k chunks

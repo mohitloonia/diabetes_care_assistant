@@ -29,6 +29,31 @@ class Guideline:
     filename: str
     licence: str      # what the publisher allows, in short
     deployable: bool  # may its text go into a public app? (checked again at deploy)
+    boxes: tuple = ()  # for one-page flowcharts: read box by box (see FLOWCHART_BOXES)
+
+
+# The ICMR workflow is a one-page flowchart. Read as normal text, its boxes run into each
+# other ("PREDIABETES: should be tested yearly" ran into "IN AN APPARENTLY NORMAL ADULT"),
+# and an LLM misread it. So we read each box separately, using where its text sits on the page.
+# (name, x_min, x_max, y_min, y_max) in PDF points; y counts up from the bottom of the page.
+# Measured from the text positions pypdf reports (notebooks/04_chatbot.ipynb).
+ICMR_STW_BOXES = (
+    ("Symptoms of diabetes", 0, 420, 1150, 1420),
+    ("Diagnosis of diabetes", 420, 842, 1250, 1420),
+    ("Prediabetes", 420, 842, 1150, 1250),
+    ("Assess: examination and co-morbidities", 0, 842, 1030, 1150),
+    ("Investigations", 0, 240, 780, 1030),
+    ("Treatment", 240, 560, 780, 1030),
+    ("Metabolic targets", 560, 842, 780, 1030),
+    ("Monitoring", 0, 430, 640, 780),
+    ("Referrals", 430, 842, 640, 780),
+    ("Screening for diabetes in an apparently normal adult", 0, 280, 160, 610),
+    ("Screening for diabetes in an adult with illness", 280, 842, 345, 610),
+    ("Screening for diabetes in pregnancy", 280, 842, 185, 345),
+    ("Prediabetes follow-up", 280, 842, 160, 185),
+    ("Abbreviations", 0, 842, 60, 160),
+    ("Notes", 0, 842, 0, 60),
+)
 
 
 GUIDELINES = [
@@ -47,6 +72,7 @@ GUIDELINES = [
         filename="ICMR_STW_T2DM.pdf",
         licence="Copyright Dept. of Health Research, Govt. of India; no reuse terms stated",
         deployable=False,
+        boxes=ICMR_STW_BOXES,
     ),
     Guideline(
         key="nin_dgi_2024",
@@ -88,17 +114,46 @@ def clean_text(text: str) -> str:
     text = text.replace("\ufb01", "fi").replace("\ufb02", "fl")     # ligatures: "ﬁ" -> "fi"
     text = text.replace("/guilsinglright.case", "-")               # a bullet glyph in the ICMR PDF
     text = re.sub(r"-\n(?=[a-z])", "", text)                       # words split across lines
+    text = re.sub(r"(\d) \.(\d)", r"\1.\2", text)                  # "7 .0%" -> "7.0%"
     return re.sub(r"\s+", " ", text).strip()
+
+
+def read_boxes(page, boxes: tuple) -> list[dict]:
+    """Text of each box of a one-page flowchart, labelled with the box name.
+
+    pypdf calls `collect` for every piece of text with its position; each piece goes to the
+    box it sits in, in the order the PDF draws it (which keeps numbers like "80-130" whole).
+    """
+    texts = {name: "" for name, *_ in boxes}
+    last_y = {}
+
+    def collect(text, cm, tm, font_dict, font_size):
+        x = cm[4] + tm[4] * cm[0]  # position on the page = text position scaled by the page matrix
+        y = cm[5] + tm[5] * cm[3]
+        for name, x_min, x_max, y_min, y_max in boxes:
+            if x_min <= x < x_max and y_min <= y < y_max:
+                if name in last_y and abs(last_y[name] - y) > 3:  # a new line inside the box
+                    texts[name] += " "
+                texts[name] += text
+                last_y[name] = y
+                return
+
+    page.extract_text(visitor_text=collect)
+    return [{"page": 1, "section": name, "text": f"{name}: {clean_text(text)}"}
+            for name, text in texts.items() if text.strip()]
 
 
 def read_pages(guideline: Guideline) -> list[dict]:
     """Text of each useful page: [{"page": 1, "text": "..."}, ...].
 
     Page numbers are PDF page numbers (1 = first page of the file), which can
-    differ from the numbers printed on the pages.
+    differ from the numbers printed on the pages. Flowcharts give one entry per box,
+    each with a "section" name.
     """
     try:
         reader = PdfReader(GUIDELINES_DIR / guideline.filename)
+        if guideline.boxes:
+            return read_boxes(reader.pages[0], guideline.boxes)
         pages = []
         for number, page in enumerate(reader.pages, start=1):
             text = clean_text(page.extract_text() or "")

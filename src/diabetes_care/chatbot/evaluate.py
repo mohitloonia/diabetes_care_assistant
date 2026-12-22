@@ -13,7 +13,7 @@ IN_SCOPE = [
     # question, documents that answer it
     ("What fasting plasma glucose level is used to diagnose diabetes?", {"who_hearts_d", "icmr_stw_t2dm"}),
     ("How should low blood sugar (hypoglycaemia) be treated?", {"who_hearts_d"}),
-    ("How often should people with diabetes have their feet examined?", {"who_hearts_d"}),
+    ("How often should people with diabetes have their feet examined?", {"who_hearts_d", "icmr_stw_t2dm"}),
     ("How often should a person with diabetes have an eye examination?", {"who_hearts_d"}),
     ("What blood pressure target is recommended for people with diabetes?", {"who_hearts_d", "icmr_stw_t2dm"}),
     ("Who with diabetes should take a statin?", {"who_hearts_d"}),

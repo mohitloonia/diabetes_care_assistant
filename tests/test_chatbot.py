@@ -10,18 +10,35 @@ import numpy as np
 import pytest
 
 from diabetes_care.chatbot import llm as llm_module
-from diabetes_care.chatbot.answer import MESSAGES, MIN_SCORE, answer_question, safety_check
+from diabetes_care.chatbot.answer import MESSAGES, MIN_SCORE, answer_question, safety_check, unsupported_numbers
 from diabetes_care.chatbot.chunking import split_words
-from diabetes_care.chatbot.documents import clean_text
+from diabetes_care.chatbot.documents import GUIDELINES_BY_KEY, clean_text, read_pages
+from diabetes_care.config import GUIDELINES_DIR
 from diabetes_care.chatbot.index import INDEX_PATH
 from diabetes_care.chatbot.llm import NOT_FOUND, build_prompt, generate, tidy_answer
-from diabetes_care.chatbot.retrieve import Retriever
+from diabetes_care.chatbot.retrieve import Retriever, expand_query
 from diabetes_care.config import DISCLAIMER
 
 # ---------- documents and chunking ----------
 
 def test_clean_text_fixes_ligatures_and_spaces():
     assert clean_text("modi\ufb01cation  and\n\ufb02uid") == "modification and fluid"
+
+
+def test_clean_text_joins_split_decimals():
+    assert clean_text("HbA1c </= 7 .0%") == "HbA1c </= 7.0%"
+
+
+ICMR = GUIDELINES_BY_KEY["icmr_stw_t2dm"]
+
+
+@pytest.mark.skipif(not (GUIDELINES_DIR / ICMR.filename).exists(), reason="ICMR PDF not downloaded")
+def test_flowchart_is_read_box_by_box():
+    boxes = {b["section"]: b["text"] for b in read_pages(ICMR)}
+    assert "Pre-prandial capillary plasma glucose: 80-130 mg/dl" in boxes["Metabolic targets"]
+    # This line used to run into the next heading and was misread as advice for all adults.
+    assert boxes["Prediabetes follow-up"] == "Prediabetes follow-up: • PREDIABETES: should be tested yearly"
+    assert "yearly" not in boxes["Screening for diabetes in an apparently normal adult"]
 
 
 def test_split_words_makes_overlapping_chunks():
@@ -61,6 +78,20 @@ def test_retriever_finds_the_matching_chunk():
     assert results[0]["page"] == 91
     assert results[0]["title"].startswith("ICMR-NIN Dietary Guidelines")
     assert results[0]["score"] >= results[1]["score"]  # best first
+
+
+@pytest.mark.parametrize("question, added", [
+    ("What should my blood sugar be before meals?", "pre-prandial"),
+    ("Is my sugar low?", "hypoglycaemia"),
+    ("How often should I get my eyes checked?", "retinopathy"),
+])
+def test_expand_query_adds_guideline_words(question, added):
+    assert added in expand_query(question)
+
+
+def test_expand_query_leaves_diet_sugar_alone():
+    # In diet questions "sugar" means table sugar, so nothing is added.
+    assert expand_query("How much sugar is allowed per day?") == "How much sugar is allowed per day?"
 
 
 # ---------- answering, with fake retriever and fake LLM ----------
@@ -112,10 +143,22 @@ def test_no_llm_shows_sources_only():
 
 
 def test_llm_answer_keeps_only_cited_sources():
-    answer = "Take 15 g of sugar [1]. Check again after 15 minutes [3]."
+    answer = "See page 19 [1]. Then see page 21 [3]."
     result = answer_question("How to treat low sugar?", retriever=GOOD, llm=lambda q, p: answer)
     assert result["mode"] == "answer"
     assert [(s["number"], s["page"]) for s in result["sources"]] == [(1, 19), (3, 21)]
+
+
+def test_unsupported_numbers_finds_made_up_numbers():
+    cited = [{"text": "Do 30-60 minutes of activity on five days a week"}]
+    assert unsupported_numbers("Do 30-60 minutes a day [1].", cited) == []
+    assert unsupported_numbers("That is 150-300 minutes a week [1].", cited) == ["150", "300"]
+
+
+def test_answer_with_made_up_number_is_not_shown():
+    # FakeRetriever passages say "passage on page 19": the number 15 is in none of them.
+    result = answer_question("How to treat low sugar?", retriever=GOOD, llm=lambda q, p: "Take 15 g of sugar [1].")
+    assert result["mode"] == "sources_only"
 
 
 def test_llm_not_found_says_dont_know():
