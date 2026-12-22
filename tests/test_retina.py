@@ -167,9 +167,20 @@ def test_decide_never_shows_a_grade_that_disagrees_with_the_referral():
     assert 0.72 >= GRADE_CONFIDENCE  # it would have been shown if it agreed
 
 
-def test_predict_retina_returns_result_and_heatmap(untrained_model):
-    result = predict_retina(fake_retina(), model=untrained_model, threshold=0.5)
-    assert result["mode"] in {"refer", "no_refer", "uncertain"}
+@pytest.mark.parametrize("threshold, mode, has_heatmap", [
+    (0.0, "refer", True),       # every score is above 0 -> refer
+    (None, "uncertain", True),  # threshold set to the photo's own score -> uncertain
+    (1.0, "no_refer", False),   # a healthy result: no heatmap, only the sentence
+])
+def test_predict_retina_shows_heatmap_only_when_there_is_concern(untrained_model, threshold, mode, has_heatmap):
+    if threshold is None:
+        threshold = predict_retina(fake_retina(), model=untrained_model, threshold=0.0)["referral_probability"]
+    result = predict_retina(fake_retina(), model=untrained_model, threshold=threshold)
+    assert result["mode"] == mode
     assert 0 <= result["referral_probability"] <= 1
-    assert result["heatmap"].size == (384, 384)
+    assert result["explanation"]  # every result is explained
     assert result["disclaimer"] == DISCLAIMER
+    if has_heatmap:
+        assert result["heatmap"].size == (384, 384)
+    else:
+        assert result["heatmap"] is None

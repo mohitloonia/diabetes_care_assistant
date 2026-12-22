@@ -31,6 +31,11 @@ MESSAGES = {
     "uncertain": "Uncertain, needs expert review.",
 }
 
+EXPLANATIONS = {
+    "heatmap": "Red areas raised the referral score the most.",
+    "no_heatmap": "No area raised enough concern for a referral.",
+}
+
 
 def model_files() -> tuple[Path, Path]:
     """Local model files if they exist (after training), else download them from Hugging Face Hub."""
@@ -90,7 +95,8 @@ def decide(probs: list[float], threshold: float, margin: float = UNCERTAIN_MARGI
 
 def predict_retina(image: Image.Image, model: torch.nn.Module | None = None,
                    threshold: float | None = None) -> dict:
-    """Screen one retina photo. Returns the result dict from `decide` plus a Grad-CAM heatmap.
+    """Screen one retina photo. Returns the result dict from `decide` plus an explanation:
+    a sentence, and a Grad-CAM heatmap when the result is "refer" or "uncertain" (else None).
 
     `model` and `threshold` can be passed in (tests); otherwise the trained model is loaded.
     """
@@ -102,7 +108,14 @@ def predict_retina(image: Image.Image, model: torch.nn.Module | None = None,
         heatmap, logits = gradcam(model, tensor)
         probs = torch.softmax(logits, dim=1)[0].tolist()
         result = decide(probs, threshold)
-        result["heatmap"] = overlay(prepared, heatmap)
+        # Grad-CAM scales every heatmap so its strongest area is red, even when the score is
+        # near 0. On a healthy eye that is only noise and could scare someone, so leave it out.
+        if result["mode"] == "no_refer":
+            result["heatmap"] = None
+            result["explanation"] = EXPLANATIONS["no_heatmap"]
+        else:
+            result["heatmap"] = overlay(prepared, heatmap)
+            result["explanation"] = EXPLANATIONS["heatmap"]
         logging.info(f"Retina screening: {result['mode']}, referral probability {result['referral_probability']}")
         return result
     except Exception as e:
