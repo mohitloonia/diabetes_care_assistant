@@ -13,6 +13,7 @@ Safety rules (CLAUDE.md) built in:
 """
 
 import json
+import random
 import sys
 import time
 
@@ -27,7 +28,7 @@ from diabetes_care.config import MODELS_DIR, OUTPUT_DIR
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
 from diabetes_care.retina.data import (
-    REFER_FROM_GRADE, RetinaDataset, eval_transform, find_aptos_dir, handle_duplicates, load_labels,
+    RANDOM_STATE, REFER_FROM_GRADE, RetinaDataset, eval_transform, find_aptos_dir, handle_duplicates, load_labels,
     prepare_all, split_data, train_transform,
 )
 from diabetes_care.retina.model import NUM_GRADES, build_model, referral_probability
@@ -37,6 +38,19 @@ METRICS_PATH = MODELS_DIR / "retina_metrics.json"
 
 TARGET_RECALL = 0.90     # catch at least 90% of eyes that need an eye doctor
 UNCERTAIN_MARGIN = 0.05  # referral scores this close to the threshold -> "Uncertain"
+
+
+def set_seed(seed: int = RANDOM_STATE) -> torch.Generator:
+    """Fix every random choice (starting weights, shuffling, flips and rotations),
+    so running the notebook again gives (nearly) the same model and the same results.
+
+    GPUs still add tiny differences in their maths, so numbers may differ in the
+    last decimals. Returns a generator for the DataLoader's shuffling.
+    """
+    random.seed(seed)
+    np.random.seed(seed)
+    torch.manual_seed(seed)  # also seeds the GPU
+    return torch.Generator().manual_seed(seed)
 
 
 def class_weights(grades: pd.Series) -> torch.Tensor:
@@ -78,9 +92,11 @@ def train_model(train_df: pd.DataFrame, val_df: pd.DataFrame, epochs: int = 15, 
     because the model has started memorising the training images.
     """
     device = device or ("cuda" if torch.cuda.is_available() else "cpu")
+    generator = set_seed()
     model = build_model(pretrained).to(device)
     train_loader = DataLoader(RetinaDataset(train_df, train_transform()), batch_size=batch_size,
-                              shuffle=True, num_workers=num_workers, drop_last=len(train_df) > batch_size)
+                              shuffle=True, num_workers=num_workers, drop_last=len(train_df) > batch_size,
+                              generator=generator)
     val_loader = DataLoader(RetinaDataset(val_df, eval_transform()), batch_size=batch_size,
                             num_workers=num_workers)
 

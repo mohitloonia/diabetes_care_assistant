@@ -49,7 +49,8 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [ ] Grad-CAM heatmaps
 - [ ] Upload model to Hugging Face Hub
 - [ ] `predict_retina()` on laptop using `data/samples/` + test (code and tests written; needs the trained model)
-- [ ] Read the APTOS 2019 competition rules (signed in to Kaggle): may the model and sample photos be shared publicly?
+- [x] Read the APTOS 2019 competition rules: non-commercial use only; photos must not be published
+      (keep samples local, no APTOS photos in the public app or committed notebook outputs)
 
 ## 7. App
 - [ ] FastAPI endpoints in `api/main.py`

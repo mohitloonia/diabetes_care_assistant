@@ -113,7 +113,8 @@ def test_evaluate_reports_recall_precision_and_confusion_matrix():
 
 
 def test_training_runs_on_cpu(tmp_path):
-    """One quick epoch on 10 tiny images: checks the training loop, not accuracy."""
+    """One quick epoch on 10 tiny images: checks the training loop (not accuracy),
+    and that the fixed seed makes a second run give the same result."""
     rows = []
     for i in range(10):
         path = tmp_path / f"{i}.jpg"
@@ -122,6 +123,8 @@ def test_training_runs_on_cpu(tmp_path):
     df = pd.DataFrame(rows)
     model, history = train_model(df, df, epochs=1, batch_size=4, pretrained=False, num_workers=0, device="cpu")
     assert len(history) == 1 and history[0]["train_loss"] > 0
+    _, again = train_model(df, df, epochs=1, batch_size=4, pretrained=False, num_workers=0, device="cpu")
+    assert again[0]["train_loss"] == history[0]["train_loss"]
     image, grade = RetinaDataset(df, eval_transform())[0]
     assert image.shape == (3, 64, 64) and grade == 0
 
