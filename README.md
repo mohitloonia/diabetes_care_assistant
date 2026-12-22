@@ -18,8 +18,12 @@ A web app that supports people living with, or at risk of, diabetes:
 - **Indian Nutrient Databank (INDB)**: Vijayakumar et al., *Current Developments in Nutrition*, 2024.
   Data and code: [github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-](https://github.com/lindsayjaacks/Indian-Nutrient-Databank-INDB-).
   Built mainly from the ICMR-NIN Indian Food Composition Tables.
+- **Guideline documents** (chatbot), downloaded from the publishers' official websites:
+  - WHO, *HEARTS-D: Diagnosis and management of type 2 diabetes* (2020), CC BY-NC-SA 3.0 IGO.
+  - ICMR / Dept. of Health Research, *Standard Treatment Workflow: Diabetes Mellitus Type 2*.
+  - ICMR-National Institute of Nutrition, *Dietary Guidelines for Indians* (2024).
 
-Datasets are downloaded by the code and are not stored in this repository.
+Datasets and documents are downloaded by the code and are not stored in this repository.
 
 ## Status
 Work in progress. See [docs/PLAN.md](docs/PLAN.md).
@@ -32,6 +36,15 @@ pip install -r requirements.txt
 pip install -e .
 pytest
 ```
+
+### Guideline chatbot
+```powershell
+python -m diabetes_care.chatbot.index   # downloads the PDFs and builds the search index (~2 min)
+```
+Without an API key the chatbot runs in free **sources-only** mode: it shows the guideline passages
+closest to the question. For written answers, copy `.env.example` to `.env` and add a free Groq key
+from [console.groq.com/keys](https://console.groq.com/keys). Set `LLM_PROVIDER=claude` and
+`ANTHROPIC_API_KEY` to use Claude Haiku instead (paid).
 
 ## Project layout
 ```

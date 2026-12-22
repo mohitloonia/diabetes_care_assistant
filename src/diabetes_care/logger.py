@@ -25,3 +25,7 @@ logging.basicConfig(
         logging.StreamHandler(),  # show in terminal
     ],
 )
+
+# Libraries that log every web request or load step at INFO: keep only their warnings.
+for noisy in ("httpx", "httpx2", "huggingface_hub", "sentence_transformers", "faiss.loader"):
+    logging.getLogger(noisy).setLevel(logging.WARNING)

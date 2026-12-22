@@ -27,3 +27,6 @@ logs/
 .vscode/
 .DS_Store
 Thumbs.db
+
+# Guideline PDFs: downloaded from official sites, not ours to redistribute
+docs/guidelines/*.pdf
