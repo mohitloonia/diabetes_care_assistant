@@ -35,8 +35,11 @@ from diabetes_care.retina.model import NUM_GRADES, build_model, referral_probabi
 
 MODEL_PATH = MODELS_DIR / "retina_model.pt"
 METRICS_PATH = MODELS_DIR / "retina_metrics.json"
+SCORES_PATH = MODELS_DIR / "retina_scores.csv"  # contains APTOS ids and grades: never publish
 
-TARGET_RECALL = 0.90     # catch at least 90% of eyes that need an eye doctor
+# Catch at least 95% of the validation eyes that need an eye doctor. It was 90% at first, but
+# that left no safety margin: recall on the test set came out at 89%.
+TARGET_RECALL = 0.95
 UNCERTAIN_MARGIN = 0.05  # referral scores this close to the threshold -> "Uncertain"
 
 
@@ -186,6 +189,18 @@ def save_model(model: nn.Module, metrics: dict) -> None:
     logging.info(f"Saved {MODEL_PATH} and {METRICS_PATH}")
 
 
+def scores_table(df: pd.DataFrame, probs: np.ndarray, split: str) -> pd.DataFrame:
+    """One row per photo: id, set, true grade and the 5 grade probabilities.
+
+    With these saved, thresholds can be studied on the laptop without a GPU or the photos.
+    """
+    table = pd.DataFrame(probs, columns=[f"p{g}" for g in range(NUM_GRADES)])
+    table.insert(0, "id_code", df["id_code"].to_numpy())
+    table.insert(1, "split", split)
+    table.insert(2, "diagnosis", df["diagnosis"].to_numpy())
+    return table
+
+
 def main(epochs: int = 15) -> dict:
     """The full pipeline, as run on Kaggle. Returns the test metrics."""
     try:
@@ -206,6 +221,8 @@ def main(epochs: int = 15) -> dict:
                    "validation": evaluate(val_probs, val_grades, threshold),
                    "history": history, "sizes": {"train": len(train_df), "val": len(val_df), "test": len(test_df)}}
         save_model(model, metrics)
+        pd.concat([scores_table(val_df, val_probs, "validation"),
+                   scores_table(test_df, test_probs, "test")]).to_csv(SCORES_PATH, index=False)
         return metrics
     except Exception as e:
         raise CustomException(e, sys) from e

@@ -16,7 +16,7 @@ from diabetes_care.retina.data import (
 from diabetes_care.retina.gradcam import gradcam
 from diabetes_care.retina.model import build_model, referral_probability
 from diabetes_care.retina.predict import GRADE_CONFIDENCE, MESSAGES, decide, predict_retina
-from diabetes_care.retina.train import choose_threshold, class_weights, evaluate, train_model
+from diabetes_care.retina.train import choose_threshold, class_weights, evaluate, scores_table, train_model
 
 
 def fake_retina(size=(300, 240), seed=0) -> Image.Image:
@@ -101,6 +101,13 @@ def test_choose_threshold_reaches_target_recall():
     t = choose_threshold(refer, scores, target_recall=0.9)
     assert ((scores >= t) & (refer == 1)).sum() / refer.sum() >= 0.9
     assert t == 0.4  # 5 of 6 is only 83%, so all 6 must be caught: the 0.4 eye too
+
+
+def test_scores_table_keeps_each_photo_with_its_own_scores():
+    df = pd.DataFrame({"id_code": ["a", "b"], "diagnosis": [0, 4]}, index=[7, 3])  # index must not matter
+    table = scores_table(df, np.array([[0.9, 0.1, 0, 0, 0], [0, 0, 0.1, 0.2, 0.7]]), "test")
+    assert list(table.columns) == ["id_code", "split", "diagnosis", "p0", "p1", "p2", "p3", "p4"]
+    assert table.loc[1, "id_code"] == "b" and table.loc[1, "diagnosis"] == 4 and table.loc[1, "p4"] == 0.7
 
 
 def test_evaluate_reports_recall_precision_and_confusion_matrix():
