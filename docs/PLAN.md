@@ -48,7 +48,8 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [ ] Evaluate recall, precision, confusion matrix
 - [ ] Grad-CAM heatmaps
 - [ ] Upload model to Hugging Face Hub
-- [ ] `predict_retina()` on laptop using `data/samples/` + test
+- [ ] `predict_retina()` on laptop using `data/samples/` + test (code and tests written; needs the trained model)
+- [ ] Read the APTOS 2019 competition rules (signed in to Kaggle): may the model and sample photos be shared publicly?
 
 ## 7. App
 - [ ] FastAPI endpoints in `api/main.py`

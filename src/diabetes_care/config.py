@@ -41,3 +41,6 @@ DISCLAIMER = "This is not a diagnosis. Please consult a doctor."
 LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()
 GROQ_MODEL = "openai/gpt-oss-120b"
 CLAUDE_MODEL = "claude-haiku-5-5"
+
+# Retina model on Hugging Face Hub: "username/repo-name", set in .env after uploading (step 6).
+HF_RETINA_REPO = os.getenv("HF_RETINA_REPO", "")

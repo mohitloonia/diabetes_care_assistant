@@ -31,6 +31,10 @@ faiss-cpu==1.16.1
 groq==1.7.0
 anthropic==2.24.0
 
+# Eye screening: image models (EfficientNet) and model download from Hugging Face Hub
+torchvision==0.29.2
+huggingface_hub==2.8.0
+
 # Notebooks
 jupyter==1.1.1
 
