@@ -18,12 +18,14 @@ CDC_CSV_PATH = DATA_DIR / "cdc_diabetes.csv"
 TARGET = "Diabetes_binary"
 RANDOM_STATE = 42  # fixed seed so every run gives the same split
 
-# The 21 input features, in the order the model expects them.
+# The 13 input features, in the order the model expects them. The survey has 21; we leave out 8:
+# - Income, Education, AnyHealthcare, NoDocbcCost: tied to US dollars, schools and health insurance
+# - Smoker, HvyAlcoholConsump, CholCheck, MentHlth: their learned effects come from survey bias
+#   (e.g. who gets diagnosed) and would read like "smoking lowers your risk"
+# On validation this cost almost nothing (ROC-AUC 0.815 vs 0.820), and the form is much shorter.
 FEATURES = [
-    "HighBP", "HighChol", "CholCheck", "BMI", "Smoker", "Stroke",
-    "HeartDiseaseorAttack", "PhysActivity", "Fruits", "Veggies",
-    "HvyAlcoholConsump", "AnyHealthcare", "NoDocbcCost", "GenHlth",
-    "MentHlth", "PhysHlth", "DiffWalk", "Sex", "Age", "Education", "Income",
+    "HighBP", "HighChol", "BMI", "Stroke", "HeartDiseaseorAttack", "PhysActivity",
+    "Fruits", "Veggies", "GenHlth", "PhysHlth", "DiffWalk", "Sex", "Age",
 ]
 
 

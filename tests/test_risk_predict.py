@@ -9,7 +9,6 @@ from diabetes_care.risk.data import FEATURES
 from diabetes_care.risk.predict import (
     ADVICE,
     FEATURE_NAMES,
-    HIDDEN_FROM_REASONS,
     UNCERTAIN_LABEL,
     describe,
     pick_reasons,
@@ -19,9 +18,8 @@ from diabetes_care.risk.predict import (
 )
 from diabetes_care.risk.train import MODEL_PATH, choose_threshold
 
-PERSON = dict(HighBP=1, HighChol=1, CholCheck=1, BMI=36, Smoker=1, Stroke=0, HeartDiseaseorAttack=1,
-              PhysActivity=0, Fruits=0, Veggies=1, HvyAlcoholConsump=0, AnyHealthcare=1, NoDocbcCost=0,
-              GenHlth=4, MentHlth=5, PhysHlth=15, DiffWalk=1, Sex=1, Age=10, Education=4, Income=3)
+PERSON = dict(HighBP=1, HighChol=1, BMI=36, Stroke=0, HeartDiseaseorAttack=1, PhysActivity=0, Fruits=0,
+              Veggies=1, GenHlth=4, PhysHlth=15, DiffWalk=1, Sex=1, Age=10)
 
 
 def test_choose_threshold_reaches_target_recall():
@@ -58,14 +56,12 @@ def fake_shap(values: dict):
     return np.array([values.get(f, 0.0) for f in FEATURES])
 
 
-def test_hidden_features_never_shown_even_with_big_impact():
-    # Give every hidden feature a huge push in both directions.
-    big = {f: 2.0 for f in HIDDEN_FROM_REASONS}
-    for label, sign in [("Higher risk", 1), ("Lower risk", -1)]:
-        shap = fake_shap({f: sign * v for f, v in big.items()})
-        reasons = pick_reasons(PERSON, shap, label)
-        hidden_names = {FEATURE_NAMES[f] for f in HIDDEN_FROM_REASONS}
-        assert not any(r.split(":")[0] in hidden_names for r in reasons)
+def test_misleading_survey_features_are_not_used():
+    # They would read like "smoking lowers your risk", or only make sense in the US.
+    left_out = {"Smoker", "HvyAlcoholConsump", "CholCheck", "MentHlth",
+                "Income", "Education", "AnyHealthcare", "NoDocbcCost"}
+    assert not left_out & set(FEATURES)
+    assert set(FEATURE_NAMES) == set(FEATURES)
 
 
 def test_reasons_follow_the_label():

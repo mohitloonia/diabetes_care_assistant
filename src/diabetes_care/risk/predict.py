@@ -22,13 +22,6 @@ from diabetes_care.risk.train import MODEL_PATH
 
 UNCERTAIN_LABEL = "Uncertain, needs expert review"
 
-# The model still uses these features, but they are never shown as reasons.
-# Their learned effects come from survey bias (e.g. who gets diagnosed), and
-# shown to a user they would read like "smoking lowers your risk".
-HIDDEN_FROM_REASONS = {
-    "Smoker", "HvyAlcoholConsump", "CholCheck", "AnyHealthcare", "NoDocbcCost", "MentHlth",
-}
-
 # Only show a reason if it moved the score at least this much (SHAP, log-odds units).
 MIN_IMPACT = 0.05
 
@@ -41,21 +34,16 @@ ADVICE = {
 # Allowed (min, max) for every input, from the survey's coding.
 VALID_RANGES = {f: (0, 1) for f in FEATURES}
 VALID_RANGES.update({
-    "BMI": (12, 98), "GenHlth": (1, 5), "MentHlth": (0, 30), "PhysHlth": (0, 30),
-    "Age": (1, 13), "Education": (1, 6), "Income": (1, 8),
+    "BMI": (12, 98), "GenHlth": (1, 5), "PhysHlth": (0, 30), "Age": (1, 13),
 })
 
 # Plain-English names for the explanation.
 FEATURE_NAMES = {
-    "HighBP": "High blood pressure", "HighChol": "High cholesterol",
-    "CholCheck": "Cholesterol checked in last 5 years", "BMI": "BMI", "Smoker": "Has smoked 100+ cigarettes",
-    "Stroke": "Had a stroke", "HeartDiseaseorAttack": "Heart disease or heart attack",
-    "PhysActivity": "Physically active", "Fruits": "Eats fruit daily", "Veggies": "Eats vegetables daily",
-    "HvyAlcoholConsump": "Heavy drinker", "AnyHealthcare": "Has health coverage",
-    "NoDocbcCost": "Skipped a doctor due to cost", "GenHlth": "General health",
-    "MentHlth": "Poor mental health days (of 30)", "PhysHlth": "Poor physical health days (of 30)",
-    "DiffWalk": "Difficulty walking", "Sex": "Sex", "Age": "Age group",
-    "Education": "Education level", "Income": "Income level",
+    "HighBP": "High blood pressure", "HighChol": "High cholesterol", "BMI": "BMI", "Stroke": "Had a stroke",
+    "HeartDiseaseorAttack": "Heart disease or heart attack", "PhysActivity": "Physically active",
+    "Fruits": "Eats fruit daily", "Veggies": "Eats vegetables daily", "GenHlth": "General health",
+    "PhysHlth": "Poor physical health days (of 30)", "DiffWalk": "Difficulty walking", "Sex": "Sex",
+    "Age": "Age group",
 }
 AGE_GROUPS = {1: "18-24", 2: "25-29", 3: "30-34", 4: "35-39", 5: "40-44", 6: "45-49", 7: "50-54",
               8: "55-59", 9: "60-64", 10: "65-69", 11: "70-74", 12: "75-79", 13: "80+"}
@@ -111,9 +99,9 @@ def pick_reasons(person: dict, shap_values, label: str, top_n: int = 3) -> list:
 
     Higher risk / Uncertain -> features that raised the score.
     Lower risk -> features that lowered it.
-    Hidden features and tiny effects are left out.
+    Tiny effects are left out.
     """
-    impact = pd.Series(shap_values, index=FEATURES).drop(list(HIDDEN_FROM_REASONS))
+    impact = pd.Series(shap_values, index=FEATURES)
 
     if label == "Lower risk":
         impact = -impact  # flip, so "lowered the most" becomes the largest number

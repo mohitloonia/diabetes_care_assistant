@@ -18,7 +18,7 @@ from PIL import Image
 from diabetes_care.config import DISCLAIMER, HF_RETINA_REPO
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
-from diabetes_care.retina.data import GRADES, REFER_FROM_GRADE, eval_transform, prepare_for_model
+from diabetes_care.retina.data import GRADES, REFER_FROM_GRADE, eval_transform, looks_like_retina, prepare_for_model
 from diabetes_care.retina.gradcam import gradcam, overlay
 from diabetes_care.retina.model import build_model
 from diabetes_care.retina.train import METRICS_PATH, MODEL_PATH, UNCERTAIN_MARGIN
@@ -31,6 +31,8 @@ MESSAGES = {
     "refer": "Signs of diabetic retinopathy. Please see an eye doctor.",
     "refer_urgent": "Signs of advanced retinopathy. Please see an eye doctor soon.",
     "uncertain": "Uncertain, needs expert review.",
+    "not_retina": "This doesn't look like a retina photo, so it was not checked. Please upload a "
+                  "photo taken with a retina (fundus) camera.",
 }
 
 EXPLANATIONS = {
@@ -104,9 +106,13 @@ def predict_retina(image: Image.Image, model: torch.nn.Module | None = None,
     """Screen one retina photo. Returns the result dict from `decide` plus an explanation:
     a sentence, and a Grad-CAM heatmap when the result is "refer" or "uncertain" (else None).
 
+    A picture that isn't a retina photo gets mode "not_retina" and no result.
     `model` and `threshold` can be passed in (tests); otherwise the trained model is loaded.
     """
     try:
+        if not looks_like_retina(image):
+            logging.info("Retina screening: not a retina photo")
+            return {"mode": "not_retina", "message": MESSAGES["not_retina"], "disclaimer": DISCLAIMER}
         if model is None or threshold is None:
             model, threshold = load_model()
         prepared = prepare_for_model(image)  # same steps as in training

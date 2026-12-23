@@ -47,14 +47,22 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Data pipeline and EfficientNet training on APTOS 2019
 - [x] Evaluate recall, precision, confusion matrix
 - [x] Grad-CAM heatmaps
-- [ ] Upload model to Hugging Face Hub
+- [x] Upload model to Hugging Face Hub (private repo `mohitloonia/diabetes-retina`; download tested, same results)
 - [x] `predict_retina()` on laptop + test (10 original photos: scores match Kaggle within 0.0005)
 - [x] Read the APTOS 2019 competition rules: non-commercial use only; photos must not be published
       (keep samples local, no APTOS photos in the public app or committed notebook outputs)
 
 ## 7. App
-- [ ] FastAPI endpoints in `api/main.py`
+Streamlit and FastAPI both call the functions in `src/`; Streamlit doesn't depend on FastAPI.
+- [x] Eye model: reject pictures that aren't retina photos (it told a blank page to see a doctor)
+- [x] Risk model: retrain with 13 questions (dropped 8 that were US-specific or misleading)
+- [x] Keep people's questions and answers out of the log files
 - [ ] Streamlit app with 4 tabs in `app/streamlit_app.py`
+  - [x] Risk check + Insights
+  - [ ] Eye screening
+  - [ ] Food log
+  - [ ] Ask the guidelines
+- [ ] FastAPI endpoints in `api/main.py`
 - [ ] Disclaimer on every result
 
 ## Optional extra (after step 7)

@@ -1,0 +1,5 @@
+[browser]
+gatherUsageStats = false  # don't send usage data to Streamlit
+
+[server]
+maxUploadSize = 20  # MB, plenty for one eye photo

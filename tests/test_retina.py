@@ -8,10 +8,10 @@ import pytest
 import torch
 from PIL import Image, ImageDraw
 
-from diabetes_care.config import DISCLAIMER
+from diabetes_care.config import DISCLAIMER, SAMPLES_DIR
 from diabetes_care.retina.data import (
     RetinaDataset, crop_black_border, eval_transform, copy_groups, handle_duplicates, image_fingerprint, prepare_all,
-    prepare_for_model, prepare_image, split_data,
+    looks_like_retina, prepare_for_model, prepare_image, split_data,
 )
 from diabetes_care.retina.gradcam import gradcam
 from diabetes_care.retina.model import build_model, referral_probability
@@ -199,3 +199,22 @@ def test_predict_retina_shows_heatmap_only_when_there_is_concern(untrained_model
         assert result["heatmap"].size == (384, 384)
     else:
         assert result["heatmap"] is None
+
+
+@pytest.mark.parametrize("picture", [
+    Image.new("RGB", (300, 300), "white"),
+    Image.new("RGB", (300, 300), "black"),
+    Image.new("RGB", (300, 300), (205, 150, 120)),  # skin colour, but no dark corners
+    fake_retina().convert("L"),                      # no colour
+])
+def test_pictures_that_are_not_retina_photos_get_no_result(picture):
+    result = predict_retina(picture)  # rejected before the model is even loaded
+    assert result["mode"] == "not_retina"
+    assert "referral_probability" not in result
+    assert result["disclaimer"] == DISCLAIMER
+
+
+def test_retina_photos_pass_the_photo_check():
+    assert looks_like_retina(fake_retina())
+    for path in (SAMPLES_DIR / "originals").glob("*.png"):  # real photos, only on the laptop
+        assert looks_like_retina(Image.open(path)), path.name

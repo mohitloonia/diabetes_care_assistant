@@ -40,6 +40,8 @@ EfficientNet-B0, tested on 523 APTOS photos. "Sick" means moderate retinopathy o
 - **The test numbers are slightly optimistic.** The threshold comes from the validation set only, but we raised
   its recall target from 90% to 95% after seeing 89.1% recall on this same test set.
 - **One data source.** Photos from other hospitals and cameras were not tested and may do worse.
+- **It only knows retina photos.** The app rejects pictures without a dark background and a reddish centre, but
+  this simple check can't catch every wrong photo.
 - **Photo quality matters.** Heavily compressed or processed copies can change the score.
 
 ## Status
@@ -52,6 +54,12 @@ py -3.11 -m venv venv
 pip install -r requirements.txt
 pip install -e .
 pytest
+```
+
+### Website
+```powershell
+python -m diabetes_care.risk.train   # trains the risk model (needs the CDC data, see notebooks/01_eda.ipynb)
+streamlit run app/streamlit_app.py
 ```
 
 ### Guideline chatbot

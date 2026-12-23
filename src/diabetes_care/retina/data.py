@@ -54,6 +54,24 @@ def load_labels(aptos_dir: Path) -> pd.DataFrame:
 
 # ---------- image preparation ----------
 
+def looks_like_retina(img: Image.Image) -> bool:
+    """A simple check that a picture could be a retina photo, before the model sees it.
+
+    The model grades any picture, even a blank page, so we first look for what retina photos
+    share: a round eye on black (dark corners) with a red-to-brown centre (red > green > blue).
+    It stops obvious mistakes, not everything: a face in a dark room could still pass.
+    """
+    small = np.asarray(img.convert("RGB").resize((128, 128)), dtype=np.float32)
+    brightness = small.mean(axis=2)
+    corners = [brightness[:8, :8], brightness[:8, -8:], brightness[-8:, :8], brightness[-8:, -8:]]
+    dark_corners = sum(corner.mean() < 30 for corner in corners)
+
+    centre = small[40:88, 40:88].reshape(-1, 3)
+    red, green, blue = centre.T
+    warm_share = ((red > green) & (green > blue)).mean()
+    return bool(dark_corners >= 2 and warm_share >= 0.8 and centre.mean() > 20)
+
+
 def crop_black_border(img: Image.Image, threshold: int = 10) -> Image.Image:
     """Cut away the black background around the round eye picture."""
     gray = np.asarray(img.convert("L"))

@@ -68,7 +68,8 @@ def keep_supported(question: str, passages: list[dict], answer: str, ask) -> str
     dropped = [s for i, s in enumerate(sentences) if chr(65 + i) not in supported]
     if not dropped:
         return answer
-    logging.warning(f"Fact-check dropped {dropped}. Verdicts: {verdicts[:500]}")
+    # Count only: questions and answers can be about someone's health, so they stay out of the log.
+    logging.warning(f"Fact-check dropped {len(dropped)} of {len(sentences)} sentences")
     return " ".join(s for s in sentences if s not in dropped)
 
 

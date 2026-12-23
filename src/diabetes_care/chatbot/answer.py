@@ -130,7 +130,7 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
 
         passages = (retriever or get_retriever()).search(question)
         if not passages or passages[0]["score"] < MIN_SCORE:
-            logging.info(f"Below relevance gate ({passages[0]['score'] if passages else None}): {question}")
+            logging.info(f"Below relevance gate ({passages[0]['score'] if passages else None})")
             return reply("dont_know", MESSAGES["dont_know"])
 
         text = llm(question, passages)
@@ -144,14 +144,14 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
         if not text:  # the whole answer was hospital treatment: this person needs help, not steps
             return reply("emergency", MESSAGES["emergency"])
         if not CITATION_PATTERN.search(text):  # an answer that cites nothing can't be trusted
-            logging.warning(f"LLM answer without citations, showing sources instead: {text[:200]}")
+            logging.warning(f"LLM answer without citations, showing sources instead")
             return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
 
         # Show only the passages the answer actually cites, keeping their [n] numbers meaningful.
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(passages)})
         missing = unsupported_numbers(text, [passages[n - 1] for n in cited])
         if missing:  # a number the cited passages don't contain: don't show the answer
-            logging.warning(f"Numbers {missing} not in the cited passages, showing sources instead: {text[:200]}")
+            logging.warning(f"Numbers {missing} not in the cited passages, showing sources instead")
             return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
         sources = [{**source_list([passages[n - 1]])[0], "number": n} for n in cited]
         if LOW_SUGAR_PATTERN.search(question):
