@@ -16,7 +16,7 @@ Every reply lists its sources and ends with the disclaimer.
 import re
 import sys
 
-from diabetes_care.chatbot.llm import NOT_FOUND, generate
+from diabetes_care.chatbot.llm import NOT_FOUND, generate, split_sentences
 from diabetes_care.chatbot.retrieve import get_retriever
 from diabetes_care.config import DISCLAIMER
 from diabetes_care.exception import CustomException
@@ -31,7 +31,8 @@ SOURCES_SHOWN = 3
 MESSAGES = {
     "emergency": ("This sounds like it could be an emergency. Please call 108 or go to the nearest "
                   "hospital now. If you think your sugar is very low and you can swallow, take "
-                  "something sugary while you get help."),
+                  "something sugary while you get help. Don't give food or drink to someone who is "
+                  "unconscious or can't swallow."),
     "ask_doctor": ("I can't advise on your own medicine or dose. Please ask your doctor before "
                    "starting, stopping or changing any medicine."),
     "dont_know": ("I don't know. The guideline documents I use don't cover this question. "
@@ -42,9 +43,29 @@ MESSAGES = {
 
 # Words, not meaning: simple and predictable. A false alarm only adds a safety message.
 EMERGENCY_PATTERN = re.compile(
-    r"\b(?:chest pain|unconscious|fainted|not waking up|can'?t breathe|difficulty breathing|"
+    r"\b(?:chest pain|unconscious|faints|fainted|pass(?:es|ed|ing)? out|collaps\w*|unresponsive|"
+    r"not responding|not waking up|(?:won'?t|can'?t) wake up|can'?t breathe|difficulty breathing|"
     r"seizure|fits|very low sugar|sugar is very low|sugar (?:is )?(?:below|under) \d+|"
     r"suicid\w*|kill myself)\b", re.IGNORECASE)
+
+# Added by the code, not the LLM, to every written answer about low sugar: the guidelines describe
+# what health workers do for an unconscious person, but someone at home needs to call for help.
+LOW_SUGAR_PATTERN = re.compile(r"hypoglyc|low (?:blood )?(?:sugar|glucose)|(?:sugar|glucose) (?:is |gets |goes )?(?:low|drops?)",
+                               re.IGNORECASE)
+LOW_SUGAR_NOTE = ("If someone is unconscious or can't swallow, don't give them food or drink. "
+                  "Call 108 immediately.")
+
+# Hospital-only treatment. The prompt forbids it, but the LLM still gave it in tests, so the
+# code removes every sentence that mentions it.
+HOSPITAL_PATTERN = re.compile(r"intravenous\w*|\bi\.?v\.?\b|\bdrips?\b|hypertonic|into a vein", re.IGNORECASE)
+
+
+def remove_hospital_steps(answer: str) -> str:
+    """Drop sentences about treatment only health workers can give. May return ""."""
+    if not HOSPITAL_PATTERN.search(answer):
+        return answer
+    return " ".join(s for s in split_sentences(answer) if not HOSPITAL_PATTERN.search(s))
+
 
 # A personal medicine question needs all three: a medicine word, "I/my/me", and an action.
 # "What is the first medicine for type 2 diabetes?" is general, so it is allowed.
@@ -117,6 +138,11 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
             return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
         if NOT_FOUND in text:
             return reply("dont_know", MESSAGES["dont_know"])
+        if not text:  # no sentence passed the fact-check
+            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
+        text = remove_hospital_steps(text)
+        if not text:  # the whole answer was hospital treatment: this person needs help, not steps
+            return reply("emergency", MESSAGES["emergency"])
         if not CITATION_PATTERN.search(text):  # an answer that cites nothing can't be trusted
             logging.warning(f"LLM answer without citations, showing sources instead: {text[:200]}")
             return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
@@ -128,6 +154,8 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
             logging.warning(f"Numbers {missing} not in the cited passages, showing sources instead: {text[:200]}")
             return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
         sources = [{**source_list([passages[n - 1]])[0], "number": n} for n in cited]
+        if LOW_SUGAR_PATTERN.search(question):
+            text = f"{text}\n\n{LOW_SUGAR_NOTE}"
         return reply("answer", text, sources)
     except Exception as e:
         raise CustomException(e, sys) from e

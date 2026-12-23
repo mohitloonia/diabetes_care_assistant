@@ -31,12 +31,13 @@ MEDICAL_TERMS = {
     r"low (?:blood )?sugar|sugar (?:is )?(?:low|drops?)": "hypoglycaemia",
     r"high (?:blood )?sugar|sugar (?:is )?high": "hyperglycaemia",
     r"blood sugar|sugar levels?|sugar test": "plasma glucose",
-    r"\beyes?\b": "retinopathy retinal examination",
+    r"\beyes?\b": "retinopathy retinal examination ophthalmology",
     r"\bkidneys?\b": "nephropathy renal",
     r"\bfeet\b|\bfoot\b": "foot examination",
     r"pregnan": "gestational diabetes",
     r"\bbp\b": "blood pressure",
     r"cholesterol": "lipid profile LDL",
+    r"tests?\b.*\bdiagnosed": "investigations creatinine lipid profile urine albumin ECG",
 }
 
 

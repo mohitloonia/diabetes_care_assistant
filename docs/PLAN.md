@@ -38,7 +38,7 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Collect guideline PDFs into `docs/guidelines/` (WHO HEARTS-D, ICMR STW, NIN Dietary Guidelines; download script, git-ignored)
 - [x] Split into chunks, embed (sentence-transformers), index (FAISS)
 - [x] Retrieve + answer with an LLM, citing the source (Groq default, Claude optional, sources-only fallback)
-- [x] Check real Groq answers on the test questions (all 18 checked against the PDFs; prompt fixed in 3 rounds)
+- [x] Check real Groq answers by hand against the PDFs (6 rounds; found wrong conclusions, so every answer now gets a second fact-check call)
 - [x] Say "I don't know" when the documents don't cover it + test
 - [ ] Before deploying: confirm NIN/ICMR permissions, or deploy with WHO only
 

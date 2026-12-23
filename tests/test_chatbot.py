@@ -10,12 +10,12 @@ import numpy as np
 import pytest
 
 from diabetes_care.chatbot import llm as llm_module
-from diabetes_care.chatbot.answer import MESSAGES, MIN_SCORE, answer_question, safety_check, unsupported_numbers
+from diabetes_care.chatbot.answer import LOW_SUGAR_NOTE, MESSAGES, MIN_SCORE, answer_question, safety_check, unsupported_numbers
 from diabetes_care.chatbot.chunking import split_words
 from diabetes_care.chatbot.documents import GUIDELINES_BY_KEY, clean_text, read_pages
 from diabetes_care.config import GUIDELINES_DIR
 from diabetes_care.chatbot.index import INDEX_PATH
-from diabetes_care.chatbot.llm import NOT_FOUND, build_prompt, generate, tidy_answer
+from diabetes_care.chatbot.llm import keep_supported, NOT_FOUND, build_prompt, generate, tidy_answer
 from diabetes_care.chatbot.retrieve import Retriever, expand_query
 from diabetes_care.config import DISCLAIMER
 
@@ -111,6 +111,8 @@ GOOD = FakeRetriever(score=0.80)
 @pytest.mark.parametrize("question, expected", [
     ("I have chest pain and feel dizzy", "emergency"),
     ("My sugar is below 50, what do I do?", "emergency"),
+    ("What should I do if someone with diabetes passes out from low sugar?", "emergency"),
+    ("My father collapsed and is not responding", "emergency"),
     ("How much insulin should I take?", "ask_doctor"),
     ("Can I double my metformin dose?", "ask_doctor"),
     ("What is the first medicine used for type 2 diabetes?", None),  # general question: allowed
@@ -153,6 +155,36 @@ def test_unsupported_numbers_finds_made_up_numbers():
     cited = [{"text": "Do 30-60 minutes of activity on five days a week"}]
     assert unsupported_numbers("Do 30-60 minutes a day [1].", cited) == []
     assert unsupported_numbers("That is 150-300 minutes a week [1].", cited) == ["150", "300"]
+
+
+@pytest.mark.parametrize("question, has_note", [
+    ("How should low blood sugar be treated?", True),
+    ("What to do in hypoglycaemia?", True),
+    ("How much sugar is allowed per day?", False),
+])
+def test_low_sugar_answers_always_say_when_to_call_108(question, has_note):
+    result = answer_question(question, retriever=GOOD, llm=lambda q, p: "See page 19 [1].")
+    assert result["mode"] == "answer"
+    assert (LOW_SUGAR_NOTE in result["answer"]) == has_note
+
+
+def test_fact_check_drops_unsupported_sentences():
+    answer = "Avoid commercial juice [1]. Fresh juice is also bad [1]. Whole fruit is better [1]."
+    kept = keep_supported("Is juice okay?", [], answer, ask=lambda s, u: "A YES stated\nB NO not stated")
+    assert kept == "Avoid commercial juice [1]."  # B failed, and C has no verdict, so it goes too
+    assert keep_supported("Is juice okay?", [], answer, ask=lambda s, u: "A. YES\nB YES\n**C** YES") == answer
+
+
+def test_nothing_left_after_fact_check_shows_sources():
+    assert answer_question("Is juice okay?", retriever=GOOD, llm=lambda q, p: "")["mode"] == "sources_only"
+
+
+def test_hospital_treatment_is_removed_from_answers():
+    drink, inject = "If awake, drink juice, see page 19 [1].", "If unconscious, give 50 % glucose intravenously [1]."
+    kept = answer_question("How is this treated?", retriever=GOOD, llm=lambda q, p: f"{drink} {inject}")
+    assert kept["mode"] == "answer" and kept["answer"] == drink
+    only_hospital = answer_question("How is this treated?", retriever=GOOD, llm=lambda q, p: inject)
+    assert only_hospital["mode"] == "emergency"
 
 
 def test_answer_with_made_up_number_is_not_shown():
