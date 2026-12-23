@@ -11,9 +11,11 @@ import json
 
 import pandas as pd
 import streamlit as st
+from PIL import Image
 
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
+from diabetes_care.retina.predict import predict_retina
 from diabetes_care.risk.form import person_from_answers
 from diabetes_care.risk.insights import INSIGHTS_PATH
 from diabetes_care.risk.predict import GENERAL_HEALTH, predict_risk
@@ -103,6 +105,7 @@ def show_insights() -> None:
             st.caption(captions[name])
 
 
+@st.fragment  # using another tab doesn't rerun this one, so its result stays on screen
 def risk_tab() -> None:
     st.header("Check your diabetes risk")
     st.markdown("For adults who have **not** been told they have diabetes. Your answers are not saved.")
@@ -121,6 +124,60 @@ def risk_tab() -> None:
     show_insights()
 
 
+EYE_BOXES = {
+    # mode: (box colour, title). "No referral" is blue, not green: it must not look like "all clear".
+    "refer": (st.error, "See an eye doctor"),
+    "uncertain": (st.warning, "Uncertain"),
+    "no_refer": (st.info, "No referral suggested"),
+    "not_retina": (st.warning, "Photo not checked"),
+}
+
+
+def show_eye_result(result: dict, photo: Image.Image) -> None:
+    box, title = EYE_BOXES[result["mode"]]
+    box(result["message"], title=title)
+    if result["mode"] == "not_retina":
+        return
+
+    if result["heatmap"] is not None:
+        left, right = st.columns(2)
+        left.image(photo, caption="Your photo", alt="The uploaded retina photo")
+        right.image(result["heatmap"], caption=result["explanation"],
+                    alt="The same eye, with the areas that raised the referral score the most in red")
+        st.caption("The heatmap helps explain the score. It does not mark disease.")
+    else:
+        st.markdown(result["explanation"])
+        if result["grade"] is not None:
+            st.markdown(f"Closest grade: **{result['grade_name']}**")
+        st.caption("The model can miss disease: in our test, 5 of 202 eyes that needed a doctor got this "
+                   "result. If your sight has changed, see an eye doctor whatever this says.")
+    st.markdown(f"**{result['disclaimer']}**")
+
+
+@st.fragment
+def eye_tab() -> None:
+    st.header("Screen a retina photo")
+    st.markdown("Upload a photo of the back of the eye, taken with a retina (fundus) camera at a clinic. "
+                "A normal phone photo of an eye will not work. Your photo is not saved.")
+    st.caption("The model learned from one set of eye hospital photos in India. Photos from other cameras "
+               "may give less reliable results.")
+    upload = st.file_uploader("Retina photo", type=["png", "jpg", "jpeg"], key="retina_photo")
+    if upload is None:
+        return
+    try:
+        photo = Image.open(upload).convert("RGB")
+    except (OSError, Image.DecompressionBombError):  # damaged, not really an image, or far too large
+        st.error("This file could not be opened as a photo. Please try another one.")
+        return
+    try:
+        with st.spinner("Checking the photo..."):
+            result = predict_retina(photo)
+        show_eye_result(result, photo)
+    except CustomException as error:
+        logging.error(str(error))
+        st.error("Something went wrong, so there is no result. Please try again.")
+
+
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
 st.title("Diabetes Care Assistant")
 st.markdown("A student project that supports decisions. It never replaces a doctor.")
@@ -128,6 +185,8 @@ st.markdown("A student project that supports decisions. It never replaces a doct
 risk, eyes, food, chat = st.tabs(["Risk check", "Eye screening", "Food log", "Ask the guidelines"])
 with risk:
     risk_tab()
-for tab in (eyes, food, chat):
+with eyes:
+    eye_tab()
+for tab in (food, chat):
     with tab:
         st.info("This part is being built.")

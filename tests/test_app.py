@@ -1,11 +1,15 @@
 """Tests for the website: they fill in the page and press the buttons, without a browser."""
 
+import io
+
 import pandas as pd
 import pytest
+from PIL import Image
 from streamlit.testing.v1 import AppTest
 
 from diabetes_care.config import DISCLAIMER, PROJECT_ROOT
 from diabetes_care.exception import CustomException
+from diabetes_care.retina.predict import decide
 from diabetes_care.risk.data import FEATURES
 from diabetes_care.risk.form import age_group, bmi_from, person_from_answers
 from diabetes_care.risk.insights import diabetes_rate
@@ -59,3 +63,44 @@ def test_risk_check_shows_result_reasons_and_disclaimer():
     assert "doctor" in app.error[0].value  # this person is at higher risk
     shown = " ".join(m.value for m in app.markdown)
     assert DISCLAIMER in shown and "BMI: 36" in shown
+
+
+def png(colour="white") -> bytes:
+    buffer = io.BytesIO()
+    Image.new("RGB", (200, 200), colour).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def upload_photo(content: bytes) -> AppTest:
+    app = open_app()
+    app.file_uploader(key="retina_photo").upload("eye.png", content).run()
+    assert not app.exception
+    return app
+
+
+def test_eye_tab_rejects_other_pictures_and_broken_files():
+    wrong = upload_photo(png())
+    assert "doesn't look like a retina photo" in wrong.warning[0].value
+    broken = upload_photo(b"this is not a picture")
+    assert "could not be opened" in broken.error[0].value
+
+
+@pytest.mark.parametrize("probs, box, shows_grade", [
+    ([0.05, 0.05, 0.80, 0.05, 0.05], "error", False),    # refer: the grade must stay hidden
+    ([0.60, 0.18, 0.12, 0.05, 0.05], "warning", False),  # too close to the threshold
+    ([0.95, 0.03, 0.01, 0.005, 0.005], "info", True),
+])
+def test_eye_tab_shows_each_result_safely(monkeypatch, probs, box, shows_grade):
+    # A made-up model answer, so the test doesn't need the trained model.
+    result = decide(probs, threshold=0.227)
+    concern = result["mode"] != "no_refer"
+    result |= {"heatmap": Image.new("RGB", (50, 50)) if concern else None, "explanation": "Why"}
+    monkeypatch.setattr("diabetes_care.retina.predict.predict_retina", lambda photo: result)
+
+    app = upload_photo(png())
+    assert result["message"] in [b.value for b in getattr(app, box)]
+    shown = " ".join(m.value for m in app.markdown)
+    assert DISCLAIMER in shown
+    assert ("Closest grade" in shown) == shows_grade
+    everything = shown + " ".join(c.value for c in app.caption)
+    assert "Moderate" not in everything and str(result["referral_probability"]) not in everything
