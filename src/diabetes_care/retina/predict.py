@@ -1,8 +1,10 @@
 """predict_retina(): the eye-screening result the app shows.
 
 Main result: does this eye need an eye doctor (grade 2 "moderate" or worse)?
-The grade itself is shown only when the model is confident about it, because
-neighbouring grades (mild vs moderate, moderate vs severe) are easy to confuse.
+The grade (none or mild) is shown only for "no doctor needed" results, and only when the
+model is confident. For "see an eye doctor" results the shown grade was right just 78% of the
+time on the test set, and 10 of 91 eyes shown as "Moderate" were really severe or worse:
+reading "moderate" could make someone put off the visit.
 """
 
 import json
@@ -16,7 +18,7 @@ from PIL import Image
 from diabetes_care.config import DISCLAIMER, HF_RETINA_REPO
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
-from diabetes_care.retina.data import GRADES, REFER_FROM_GRADE, eval_transform, prepare_image
+from diabetes_care.retina.data import GRADES, REFER_FROM_GRADE, eval_transform, prepare_for_model
 from diabetes_care.retina.gradcam import gradcam, overlay
 from diabetes_care.retina.model import build_model
 from diabetes_care.retina.train import METRICS_PATH, MODEL_PATH, UNCERTAIN_MARGIN
@@ -73,21 +75,25 @@ def decide(probs: list[float], threshold: float, margin: float = UNCERTAIN_MARGI
     else:
         mode = "refer" if score >= threshold else "no_refer"
 
-    # Show the grade only if confident AND it agrees with the referral decision
-    # (never "refer" next to "grade 1", which would confuse the person).
-    grade_agrees = (top_grade >= REFER_FROM_GRADE) == (mode == "refer")
-    show_grade = mode != "uncertain" and probs[top_grade] >= GRADE_CONFIDENCE and grade_agrees
-    if mode == "refer" and show_grade and top_grade == URGENT_GRADE:
-        message = MESSAGES["refer_urgent"]
+    confident = probs[top_grade] >= GRADE_CONFIDENCE
+    # Never show a grade next to "see an eye doctor": the doctor decides it (see top of file).
+    # The top grade must also be none/mild, so it can't contradict "no doctor needed".
+    show_grade = mode == "no_refer" and confident and top_grade < REFER_FROM_GRADE
+    if show_grade:
+        grade_name = GRADES[top_grade]
     else:
-        message = MESSAGES[mode]
+        grade_name = "An eye doctor will check this" if mode == "refer" else "Grade unclear"
+
+    urgent = mode == "refer" and confident and top_grade == URGENT_GRADE
+    message = MESSAGES["refer_urgent" if urgent else mode]
 
     return {
         "mode": mode,
         "message": message,
         "referral_probability": round(score, 3),
         "grade": top_grade if show_grade else None,
-        "grade_name": GRADES[top_grade] if show_grade else "Grade unclear",
+        "grade_name": grade_name,
+        # For our own checks only: the app must not show these to the person.
         "grade_probabilities": {GRADES[g]: round(p, 3) for g, p in enumerate(probs)},
         "disclaimer": DISCLAIMER,
     }
@@ -103,7 +109,7 @@ def predict_retina(image: Image.Image, model: torch.nn.Module | None = None,
     try:
         if model is None or threshold is None:
             model, threshold = load_model()
-        prepared = prepare_image(image)  # same steps as in training
+        prepared = prepare_for_model(image)  # same steps as in training
         tensor = eval_transform()(prepared).unsqueeze(0)
         heatmap, logits = gradcam(model, tensor)
         probs = torch.softmax(logits, dim=1)[0].tolist()

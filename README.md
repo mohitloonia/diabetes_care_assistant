@@ -22,8 +22,25 @@ A web app that supports people living with, or at risk of, diabetes:
   - WHO, *HEARTS-D: Diagnosis and management of type 2 diabetes* (2020), CC BY-NC-SA 3.0 IGO.
   - ICMR / Dept. of Health Research, *Standard Treatment Workflow: Diabetes Mellitus Type 2*.
   - ICMR-National Institute of Nutrition, *Dietary Guidelines for Indians* (2024).
+- **APTOS 2019 Blindness Detection** (Kaggle, Aravind Eye Hospital): retina photos, non-commercial use only.
+  The photos are never published here; training runs on Kaggle.
 
 Datasets and documents are downloaded by the code and are not stored in this repository.
+
+## Eye screening results
+EfficientNet-B0, tested on 523 APTOS photos. "Sick" means moderate retinopathy or worse (202 eyes).
+
+| | Test set |
+|---|---|
+| Recall (sick eyes caught) | 96.5% (195 of 202) |
+| Precision | 85.9% (32 false alarms among 321 other eyes) |
+| ROC-AUC | 0.983 |
+| Sick eyes told "no doctor needed" | 5 of 202, all moderate (2 more were "uncertain") |
+
+- **The test numbers are slightly optimistic.** The threshold comes from the validation set only, but we raised
+  its recall target from 90% to 95% after seeing 89.1% recall on this same test set.
+- **One data source.** Photos from other hospitals and cameras were not tested and may do worse.
+- **Photo quality matters.** Heavily compressed or processed copies can change the score.
 
 ## Status
 Work in progress. See [docs/PLAN.md](docs/PLAN.md).

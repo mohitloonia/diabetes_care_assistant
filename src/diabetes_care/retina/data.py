@@ -8,6 +8,7 @@ The images are only used on Kaggle; the laptop only has a few samples
 (CLAUDE.md: never download the full dataset to the laptop).
 """
 
+import io
 import sys
 from pathlib import Path
 
@@ -76,12 +77,28 @@ def even_out_lighting(img: Image.Image, blur_radius: float = 10) -> Image.Image:
 
 
 def prepare_image(img: Image.Image, size: int = IMAGE_SIZE) -> Image.Image:
-    """Crop, square, resize and even out lighting: the same steps for training and prediction."""
+    """Crop, square, resize and even out lighting: shared by training and prediction."""
     img = crop_black_border(img.convert("RGB"))
     side = max(img.size)  # pad to a square so resizing doesn't stretch the round eye
     square = Image.new("RGB", (side, side))
     square.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
     return even_out_lighting(square.resize((size, size), Image.Resampling.LANCZOS))
+
+
+def save_prepared(img: Image.Image, target) -> None:
+    """Save a prepared photo as the JPEG the model is trained on (target: a path or a buffer)."""
+    img.save(target, format="JPEG", quality=95)
+
+
+def prepare_for_model(img: Image.Image) -> Image.Image:
+    """Prepare an uploaded photo exactly like a training photo, including the JPEG step.
+
+    Saving as JPEG changes fine detail slightly. Skipping it here moved some referral scores by
+    up to 0.14 compared with the tested ones, so the reported recall would not apply to the app.
+    """
+    buffer = io.BytesIO()  # a "file" in memory: the photo is never written to disk
+    save_prepared(prepare_image(img), buffer)
+    return Image.open(buffer).convert("RGB")
 
 
 def prepare_all(df: pd.DataFrame, out_dir: Path, size: int = IMAGE_SIZE) -> pd.DataFrame:
@@ -93,7 +110,7 @@ def prepare_all(df: pd.DataFrame, out_dir: Path, size: int = IMAGE_SIZE) -> pd.D
             out = out_dir / f"{code}.jpg"
             if not out.exists():
                 with Image.open(path) as img:
-                    prepare_image(img, size).save(out, quality=95)
+                    save_prepared(prepare_image(img, size), out)
             new_paths.append(str(out))
             if n % 500 == 0:
                 logging.info(f"Prepared {n} of {len(df)} images")

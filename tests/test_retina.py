@@ -10,8 +10,8 @@ from PIL import Image, ImageDraw
 
 from diabetes_care.config import DISCLAIMER
 from diabetes_care.retina.data import (
-    RetinaDataset, crop_black_border, eval_transform, copy_groups, handle_duplicates, image_fingerprint, prepare_image,
-    split_data,
+    RetinaDataset, crop_black_border, eval_transform, copy_groups, handle_duplicates, image_fingerprint, prepare_all,
+    prepare_for_model, prepare_image, split_data,
 )
 from diabetes_care.retina.gradcam import gradcam
 from diabetes_care.retina.model import build_model, referral_probability
@@ -55,6 +55,13 @@ def test_crop_black_border_keeps_only_the_eye():
 
 def test_prepare_image_gives_a_square_of_the_chosen_size():
     assert prepare_image(fake_retina(), size=128).size == (128, 128)
+
+
+def test_app_prepares_photos_exactly_like_training(tmp_path):
+    fake_retina().save(tmp_path / "a.png")
+    df = pd.DataFrame({"id_code": ["a"], "path": [str(tmp_path / "a.png")]})
+    trained_on = Image.open(prepare_all(df, tmp_path / "prepared").path[0]).convert("RGB")
+    assert np.array_equal(np.asarray(trained_on), np.asarray(prepare_for_model(fake_retina())))
 
 
 def test_split_keeps_every_image_once_and_the_grade_mix():
@@ -149,7 +156,7 @@ def test_gradcam_gives_a_heatmap_between_0_and_1(untrained_model):
 @pytest.mark.parametrize("probs, mode, grade", [
     ([0.85, 0.10, 0.03, 0.01, 0.01], "no_refer", 0),       # confident: no retinopathy
     ([0.40, 0.45, 0.10, 0.03, 0.02], "no_refer", None),    # no referral, but grade 0 vs 1 unclear
-    ([0.02, 0.03, 0.80, 0.10, 0.05], "refer", 2),          # confident moderate
+    ([0.02, 0.03, 0.80, 0.10, 0.05], "refer", None),       # confident moderate, but never shown
     ([0.05, 0.05, 0.30, 0.30, 0.30], "refer", None),       # refer, but which grade is unclear
     ([0.20, 0.30, 0.30, 0.10, 0.10], "uncertain", None),   # referral score 0.5, right at the threshold
 ])
@@ -159,19 +166,20 @@ def test_decide(probs, mode, grade):
     assert result["grade"] == grade
     assert result["disclaimer"] == DISCLAIMER
     if grade is None:
-        assert result["grade_name"] == "Grade unclear"
+        assert result["grade_name"] == ("An eye doctor will check this" if mode == "refer" else "Grade unclear")
 
 
 def test_decide_says_soon_for_likely_proliferative():
     result = decide([0.01, 0.01, 0.03, 0.05, 0.90], threshold=0.5)
-    assert result["message"] == MESSAGES["refer_urgent"] and result["grade"] == 4
+    assert result["message"] == MESSAGES["refer_urgent"]
+    assert result["grade"] is None  # "soon" is enough: the grade itself stays hidden
 
 
-def test_decide_never_shows_a_grade_that_disagrees_with_the_referral():
-    # Top grade is 1 (mild) with 0.72, but grades 2-4 add up past a low threshold: refer.
-    result = decide([0.0, 0.72, 0.10, 0.09, 0.09], threshold=0.2)
-    assert result["mode"] == "refer" and result["grade"] is None
-    assert 0.72 >= GRADE_CONFIDENCE  # it would have been shown if it agreed
+def test_decide_never_shows_a_sick_grade_next_to_no_doctor_needed():
+    # Grade 2 is the top grade with 0.72, but the score is still below a high threshold.
+    result = decide([0.20, 0.08, 0.72, 0.0, 0.0], threshold=0.8)
+    assert result["mode"] == "no_refer" and result["grade"] is None
+    assert 0.72 >= GRADE_CONFIDENCE  # confident, but it would contradict the result
 
 
 @pytest.mark.parametrize("threshold, mode, has_heatmap", [

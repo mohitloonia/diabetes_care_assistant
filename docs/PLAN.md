@@ -43,12 +43,12 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [ ] Before deploying: confirm NIN/ICMR permissions, or deploy with WHO only
 
 ## 6. Eye screening (DL, on Kaggle)
-- [ ] Kaggle account, notebook that clones this repo
-- [ ] Data pipeline and EfficientNet training on APTOS 2019
-- [ ] Evaluate recall, precision, confusion matrix
-- [ ] Grad-CAM heatmaps
+- [x] Kaggle account, notebook that clones this repo
+- [x] Data pipeline and EfficientNet training on APTOS 2019
+- [x] Evaluate recall, precision, confusion matrix
+- [x] Grad-CAM heatmaps
 - [ ] Upload model to Hugging Face Hub
-- [ ] `predict_retina()` on laptop using `data/samples/` + test (code and tests written; needs the trained model)
+- [x] `predict_retina()` on laptop + test (10 original photos: scores match Kaggle within 0.0005)
 - [x] Read the APTOS 2019 competition rules: non-commercial use only; photos must not be published
       (keep samples local, no APTOS photos in the public app or committed notebook outputs)
 
