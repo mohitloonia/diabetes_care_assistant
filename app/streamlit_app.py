@@ -15,6 +15,7 @@ from PIL import Image
 
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
+from diabetes_care.nutrition.estimate import estimate_carbs
 from diabetes_care.retina.predict import predict_retina
 from diabetes_care.risk.form import person_from_answers
 from diabetes_care.risk.insights import INSIGHTS_PATH
@@ -178,6 +179,55 @@ def eye_tab() -> None:
         st.error("Something went wrong, so there is no result. Please try again.")
 
 
+def show_food_result(result: dict) -> None:
+    counted = [item for item in result["items"] if item["status"] == "ok"]
+    skipped = [item for item in result["items"] if item["status"] != "ok"]
+
+    if counted:
+        st.metric("Estimated carbs", f"{result['total_carbs_g']:.0f} g")
+        if skipped:
+            st.warning("Some foods below were not counted, so your real total is probably higher.",
+                       title="This total is not complete")
+        table = pd.DataFrame({
+            "You typed": [item["text"] for item in counted],
+            "Counted as": [item["food"] for item in counted],
+            "Carbs (g)": [f"{item['carbs_g']:.0f}" for item in counted],
+            "How": [item["basis"] for item in counted],
+        })
+        st.table(table.set_index("You typed"), alt="Carbs for each food that was counted")
+        st.caption("Check the \"Counted as\" names and serving sizes. If yours are different, so are your carbs.")
+
+    if skipped:
+        st.markdown("**Not counted**")
+        for item in skipped:
+            hint = f" Try typing: {' or '.join(item['suggestions'])}." if item.get("suggestions") else ""
+            st.markdown(f"- **{item['text']}**: {item['message']}{hint}")
+
+    st.caption(f"{result['source']} Do not use it to work out an insulin dose.")
+    st.markdown(f"**{result['disclaimer']}**")
+
+
+@st.fragment
+def food_tab() -> None:
+    st.header("Estimate the carbs in a meal")
+    st.markdown("Type what you ate, with amounts if you know them. Your meal is not saved.")
+    with st.form("food_form"):
+        meal = st.text_input("Your meal", max_chars=300, key="meal", placeholder="2 chapati, dal, 200 g rice")
+        pressed = st.form_submit_button("Estimate carbs", type="primary")
+    if not pressed:
+        return
+    if not meal.strip():
+        st.warning("Please type a meal first.")
+        return
+    try:
+        with st.spinner("Looking up your foods..."):
+            result = estimate_carbs(meal)
+        show_food_result(result)
+    except CustomException as error:
+        logging.error(str(error))
+        st.error("Something went wrong, so there is no estimate. Please try again.")
+
+
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
 st.title("Diabetes Care Assistant")
 st.markdown("A student project that supports decisions. It never replaces a doctor.")
@@ -187,6 +237,7 @@ with risk:
     risk_tab()
 with eyes:
     eye_tab()
-for tab in (food, chat):
-    with tab:
-        st.info("This part is being built.")
+with food:
+    food_tab()
+with chat:
+    st.info("This part is being built.")

@@ -60,7 +60,7 @@ Streamlit and FastAPI both call the functions in `src/`; Streamlit doesn't depen
 - [ ] Streamlit app with 4 tabs in `app/streamlit_app.py`
   - [x] Risk check + Insights
   - [x] Eye screening
-  - [ ] Food log
+  - [x] Food log
   - [ ] Ask the guidelines
 - [ ] FastAPI endpoints in `api/main.py`
 - [ ] Disclaimer on every result

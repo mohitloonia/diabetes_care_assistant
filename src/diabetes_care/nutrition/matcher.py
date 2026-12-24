@@ -33,6 +33,9 @@ DEFAULT_DISHES = {
     "puri": "ASC107",  # Poori
 }
 
+# Words where a wrong guess changes the carbs a lot, so we always ask.
+ASK_WHICH = {"lassi": ["Sweet Lassi (Meethi lassi)", "Lassi (salted)"]}
+
 ACCEPT_SCORE = 90  # fuzzy score needed to accept a match
 SUGGEST_SCORE = 75  # between this and ACCEPT_SCORE: "did you mean ...?"
 TIE_MARGIN = 3  # another food this close to the best one -> ambiguous
@@ -86,6 +89,8 @@ class FoodMatcher:
             for alias in aliases:
                 self.alias_to_codes.setdefault(alias, []).append(code)
         self.alias_list = list(self.alias_to_codes)
+        # Full names as we show them in "did you mean", so typing one back always works.
+        self.full_names = {normalise(n): c for c, n in zip(foods["food_code"], foods["food_name"])}
 
     def _found(self, code: str, score: float = 100.0) -> Match:
         return Match("ok", food=self.foods.loc[code], score=score)
@@ -99,8 +104,13 @@ class FoodMatcher:
         if not query:
             return Match("not_recognised")
 
+        if query in self.full_names and query not in ASK_WHICH:
+            return self._found(self.full_names[query])
+
         # Try the word as typed, then without a plural "s" ("idlis" -> "idli").
         for q in dict.fromkeys([query, query.rstrip("s")]):
+            if q in ASK_WHICH:
+                return Match("did_you_mean", score=100.0, suggestions=ASK_WHICH[q])
             if q in DEFAULT_DISHES:
                 return self._found(DEFAULT_DISHES[q])
             codes = self.alias_to_codes.get(q, [])

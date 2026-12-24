@@ -2,6 +2,8 @@
 images and an untrained model, so they check the code works, not the model's accuracy
 (that is measured on Kaggle with the real test set)."""
 
+from concurrent.futures import ThreadPoolExecutor
+
 import numpy as np
 import pandas as pd
 import pytest
@@ -218,3 +220,12 @@ def test_retina_photos_pass_the_photo_check():
     assert looks_like_retina(fake_retina())
     for path in (SAMPLES_DIR / "originals").glob("*.png"):  # real photos, only on the laptop
         assert looks_like_retina(Image.open(path)), path.name
+
+
+def test_photos_checked_at_the_same_time_keep_their_own_heatmap(untrained_model):
+    tensors = [eval_transform()(prepare_image(fake_retina(seed=s))).unsqueeze(0) for s in range(3)]
+    alone = [gradcam(untrained_model, t)[0] for t in tensors]
+    with ThreadPoolExecutor(4) as people:
+        together = list(people.map(lambda i: gradcam(untrained_model, tensors[i % 3])[0], range(12)))
+    for i, heatmap in enumerate(together):
+        np.testing.assert_allclose(heatmap, alone[i % 3], atol=0.01)

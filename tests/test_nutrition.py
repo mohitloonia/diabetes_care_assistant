@@ -23,6 +23,9 @@ def tiny_food_table() -> pd.DataFrame:
         ("ASC282", "Rice kheer (Chawal ki kheer)", 10.0, "bowl", 40.3, 401, True),
         ("ASC283", "Makhana kheer", 12.9, "bowl", 35.8, 278, True),
         ("BFP003", "Kashmiri masala", 23.2, None, None, None, True),  # no serving size
+        ("ASC021", "Sweet Lassi (Meethi lassi)", 7.0, "tall glass", 28.8, 411, True),
+        ("ASC022", "Lassi (salted)", 1.9, "tall glass", 7.9, 423, True),
+        ("BFP500", "Rasgulla", 25.8, "piece", 88.1, 342, True),  # unrealistic weight
         ("BFP154", "Beans and macaroni", 14.2, "plate", 36.2, 254, True),
     ]
     df = pd.DataFrame(rows, columns=["food_code", "food_name", "carbs_per_100g", "serving_unit",
@@ -58,6 +61,8 @@ def test_aliases_from_slashes_and_brackets():
     ("a cup of tea", 1, "serving", "tea"),
     ("rice", 1, "serving", "rice"),
     ("1 tsp chutney", 1, "spoon", "chutney"),
+    ("rice 200g", 200, "grams", "rice"),
+    ("gobi 65", 1, "serving", "gobi 65"),  # the number is part of the name
 ])
 def test_parse_item(text, quantity, unit, food):
     item = parse_item(text)
@@ -107,6 +112,26 @@ def test_unknown_and_unclear_items_are_listed_not_counted(use_tiny_table):
     assert result["total_carbs_g"] == 25.6  # only the chapati
     assert not result["all_items_counted"]
     assert all("message" in item for item in result["items"][1:])
+
+
+def test_unrealistic_pieces_are_not_counted(use_tiny_table):
+    result = estimate_carbs("2 rasgulla")
+    assert result["items"][0]["status"] == "unreliable"
+    assert result["total_carbs_g"] == 0
+
+
+@pytest.mark.parametrize("meal", ["1000 chapati", "0 chapati", "5000 g rice"])
+def test_impossible_amounts_are_not_counted(use_tiny_table, meal):
+    result = estimate_carbs(meal)
+    assert result["items"][0]["status"] == "check_amount"
+    assert result["total_carbs_g"] == 0
+
+
+def test_lassi_asks_which_and_accepts_the_suggested_names(use_tiny_table):
+    asked = estimate_carbs("lassi")["items"][0]
+    assert asked["status"] == "did_you_mean"
+    typed_back = [estimate_carbs(name)["total_carbs_g"] for name in asked["suggestions"]]
+    assert typed_back == [28.8, 7.9]
 
 
 def test_and_splits_only_when_needed(use_tiny_table):

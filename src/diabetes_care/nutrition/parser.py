@@ -80,11 +80,16 @@ def to_number(token) -> float | None:
         return None
 
 
+# "rice 200g" -> amount at the end. Only with a weight unit: in "gobi 65" the number is part of the name.
+AMOUNT_AT_END = re.compile(r"^(\D+?)\s*(\d+(?:\.\d+)?\s*(?:grams?|gms?|g|ml))$", re.IGNORECASE)
+
+
 def parse_item(text: str) -> Item:
     """Read quantity and unit from the start of an item; the rest is the food."""
     quantity, unit, food_words = None, "serving", []
 
-    spaced = re.sub(r"(\d)([a-zA-Z])", r"\1 \2", text)  # "250ml" -> "250 ml"
+    amount_first = AMOUNT_AT_END.sub(r"\2 \1", text.strip())  # "rice 200g" -> "200g rice"
+    spaced = re.sub(r"(\d)([a-zA-Z])", r"\1 \2", amount_first)  # "250ml" -> "250 ml"
     for token in tokenizer()(spaced):
         word = token.lower_
         number = to_number(token)

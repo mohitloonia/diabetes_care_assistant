@@ -9,6 +9,8 @@ Idea (Selvaraju et al., 2017):
    (areas that raise the score), and stretch the result over the image.
 """
 
+import threading
+
 import numpy as np
 import torch
 from matplotlib import colormaps
@@ -18,7 +20,18 @@ from torch import nn
 from diabetes_care.retina.model import referral_probability
 
 
+# The website shares one model between all visitors, and Grad-CAM temporarily changes it (hooks and
+# gradients). Without this lock, two photos at the same moment could swap heatmaps.
+ONE_AT_A_TIME = threading.Lock()
+
+
 def gradcam(model: nn.Module, image_tensor: torch.Tensor) -> tuple[np.ndarray, torch.Tensor]:
+    """Heatmap and logits for one image; safe when several people use the app at once."""
+    with ONE_AT_A_TIME:
+        return compute_gradcam(model, image_tensor)
+
+
+def compute_gradcam(model: nn.Module, image_tensor: torch.Tensor) -> tuple[np.ndarray, torch.Tensor]:
     """Heatmap (values 0-1, same size as the last-layer maps) and the model's logits.
 
     image_tensor: one prepared image, shape (1, 3, H, W).

@@ -9,6 +9,7 @@ from streamlit.testing.v1 import AppTest
 
 from diabetes_care.config import DISCLAIMER, PROJECT_ROOT
 from diabetes_care.exception import CustomException
+from diabetes_care.nutrition.data import INDB_PATH
 from diabetes_care.retina.predict import decide
 from diabetes_care.risk.data import FEATURES
 from diabetes_care.risk.form import age_group, bmi_from, person_from_answers
@@ -104,3 +105,20 @@ def test_eye_tab_shows_each_result_safely(monkeypatch, probs, box, shows_grade):
     assert ("Closest grade" in shown) == shows_grade
     everything = shown + " ".join(c.value for c in app.caption)
     assert "Moderate" not in everything and str(result["referral_probability"]) not in everything
+
+
+@pytest.mark.skipif(not INDB_PATH.exists(), reason="INDB not downloaded")
+@pytest.mark.parametrize("meal, total, complete", [
+    ("2 chapati, dal", "43 g", True),
+    ("2 chapati, lassi", "26 g", False),
+    ("hello", None, False),  # nothing counted: no "0 g" that looks like a real answer
+])
+def test_food_tab_total_and_uncounted_foods(meal, total, complete):
+    app = open_app()
+    app.text_input(key="meal").set_value(meal)
+    app.button[1].click().run()
+    assert not app.exception
+    assert [m.value for m in app.metric] == ([total] if total else [])
+    shown = " ".join(m.value for m in app.markdown)
+    assert ("Not counted" in shown) == (not complete)
+    assert DISCLAIMER in shown

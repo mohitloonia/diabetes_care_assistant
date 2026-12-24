@@ -29,8 +29,25 @@ MESSAGES = {
     "not_recognised": "Food not recognised. INDB has cooked Indian dishes, not raw foods like fruit or plain milk.",
     "did_you_mean": "Not sure which food you meant, so it was not counted.",
     "needs_pieces": "Can't estimate this fried food by weight. Please give the number of pieces instead.",
+    "unreliable": "INDB's numbers for one piece of this food don't look right, so it was not counted.",
+    "check_amount": "This amount doesn't look right for one meal, so it was not counted. Please check it.",
     "needs_grams": "INDB has no serving size for this amount. Please give the amount in grams.",
 }
+
+# One piece heavier than this can't be right: INDB says one rasgulla weighs 342 g and has 88 g of
+# carbs, probably because the recipe counts all the sugar syrup. Foods with few carbs are left
+# alone, because there the error hardly changes the estimate (e.g. butter chicken).
+MAX_PIECE_GRAMS = {"cookie": 100, "biscuit": 130, "gulab jamun": 100, "piece": 200, "slice": 200, "large slice": 250}
+FEW_CARBS = 20
+
+# More than this in one meal is probably a typing mistake ("1000 chapati").
+MAX_AMOUNT = {"serving": 30, "spoon": 30, "grams": 2000}
+
+
+def is_unreliable(food: pd.Series) -> bool:
+    """True if INDB's weight for one piece of this food is unrealistic and it has many carbs."""
+    limit = MAX_PIECE_GRAMS.get(food["serving_unit"])
+    return limit is not None and food["serving_g"] > limit and food["carbs_per_serving"] > FEW_CARBS
 
 
 @lru_cache(maxsize=1)
@@ -50,6 +67,10 @@ def serving_text(food: pd.Series) -> str:
 def calculate(item, food: pd.Series) -> dict:
     """Carbs for one matched item, or the reason we can't calculate it."""
     result = {"food": food["food_name"], "quantity": item.quantity, "unit": item.unit}
+    if is_unreliable(food):
+        return {**result, "status": "unreliable"}
+    if not 0 < item.quantity <= MAX_AMOUNT[item.unit]:
+        return {**result, "status": "check_amount"}
 
     if item.unit == "grams":
         if not food["weight_trusted"]:
