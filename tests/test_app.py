@@ -58,6 +58,15 @@ def press(app: AppTest, label: str) -> None:
     next(b for b in app.button if b.label == label).click().run()
 
 
+@pytest.mark.parametrize("button, name", [
+    ("Check your risk", "Risk"), ("Upload a photo", "Eyes"), ("Add a meal", "Food"), ("Ask a question", "Ask")])
+def test_home_buttons_open_the_right_page(button, name):
+    app = open_app()
+    press(app, button)
+    assert not app.exception
+    assert app.session_state["page"].endswith(name)
+
+
 def test_unanswered_questions_give_no_result():
     app = open_app()
     press(app, "Check my risk")
@@ -129,6 +138,15 @@ def test_eye_tab_shows_each_result_safely(monkeypatch, probs, box, shows_grade):
     assert "Moderate" not in everything and str(result["referral_probability"]) not in everything
 
 
+def test_eye_photo_is_checked_once_even_after_opening_another_page(monkeypatch):
+    calls = []
+    result = decide([0.95, 0.03, 0.01, 0.005, 0.005], threshold=0.227) | {"heatmap": None, "explanation": "Why"}
+    monkeypatch.setattr("diabetes_care.retina.predict.predict_retina", lambda photo: calls.append(1) or result)
+    app = upload_photo(png())
+    press(app, "Add a meal")
+    assert tab(app, "Eyes").info[0].value == result["message"] and len(calls) == 1
+
+
 @pytest.mark.skipif(not INDB_PATH.exists(), reason="INDB not downloaded")
 @pytest.mark.parametrize("meal, total, complete", [
     ("2 chapati, dal", "43 g", True),
@@ -140,7 +158,8 @@ def test_food_tab_total_and_uncounted_foods(meal, total, complete):
     app.text_input(key="meal").set_value(meal)
     press(app, "Estimate carbs")
     assert not app.exception
-    assert [m.value for m in app.metric] == ([total] if total else [])
+    titles = [s.value for s in tab(app, "Food").subheader]
+    assert titles == ([f"About {total} of carbs"] if total else [])
     shown = " ".join(m.value for m in tab(app, "Food").markdown)
     assert ("Not counted" in shown) == (not complete)
     assert DISCLAIMER in shown
@@ -153,6 +172,32 @@ def test_food_tab_still_shows_serving_sizes():
     press(app, "Estimate carbs")
     details = next(e for e in app.expander if e.label == "See how this was calculated")
     assert "about 36 g" in details.markdown[0].value
+
+
+@pytest.mark.skipif(not INDB_PATH.exists(), reason="INDB not downloaded")
+def test_food_result_stays_after_opening_another_page_and_goes_when_replaced():
+    app = open_app()
+    app.text_input(key="meal").set_value("2 chapati, dal, 200 g rice")
+    press(app, "Estimate carbs")
+    press(app, "Check your risk")  # opens another page
+    food = tab(app, "Food")
+    assert food.subheader[0].value == "About 94 g of carbs"
+    assert "Boiled rice" in food.info[0].value and "51 g of 94 g" in food.info[0].value
+    app.text_input(key="meal").set_value(" ")
+    press(app, "Estimate carbs")
+    assert not tab(app, "Food").subheader  # an old result must not sit under a new meal
+
+
+def test_carbs_by_food_adds_repeats_and_groups_small_foods():
+    # The function is in the app file, so take it from a run of the page without drawing anything.
+    source = (PROJECT_ROOT / "app" / "streamlit_app.py").read_text(encoding="utf-8")
+    start, end = source.index("MAX_SLICES ="), source.index("def show_carb_ring")
+    names = {"pd": pd}
+    exec(source[start:end], names)
+    meal = [("rice", 50), ("dal", 17), ("rice", 10), ("egg", 0), ("a", 9), ("b", 8), ("c", 7), ("d", 6)]
+    slices = names["carbs_by_food"]([{"food": f, "carbs_g": g} for f, g in meal])
+    assert list(slices["food"]) == ["rice", "dal", "a", "b", "Other foods"]
+    assert list(slices["carbs"]) == [60, 17, 9, 8, 13]
 
 
 def confusion_text(path) -> list[str]:
@@ -221,4 +266,4 @@ def test_example_button_fills_the_box_only(example, box):
     app = open_app()
     press(app, example)
     assert app.text_input(key=box).value == example
-    assert not app.metric and "**Sources**" not in [m.value for m in app.markdown]  # nothing is sent until the person presses the main button
+    assert not tab(app, "Food").subheader and "**Sources**" not in [m.value for m in app.markdown]  # nothing is sent until the person presses the main button

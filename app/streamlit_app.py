@@ -3,13 +3,15 @@
 Run from the project folder:
     streamlit run app/streamlit_app.py
 
-This file only draws the page. All the work happens in src/diabetes_care/, so the
-website and the API give the same results. Nothing a person enters is saved.
+This file only draws the page. All the work happens in src/diabetes_care/.
+Nothing a person enters is saved: a result is kept in st.session_state (memory for this one
+visit) so that it is still there after opening another page, and is gone when the visit ends.
 """
 
 import json
 from pathlib import Path
 
+import altair as alt
 import pandas as pd
 import streamlit as st
 from PIL import Image
@@ -26,6 +28,24 @@ from diabetes_care.risk.predict import GENERAL_HEALTH, predict_risk
 
 ABOUT_PATH = Path(__file__).with_name("about.md")
 BANNER_PATH = Path(__file__).with_name("banner.svg")
+ICONS_DIR = Path(__file__).with_name("icons")
+
+PAGES = {  # name: the text on its tab
+    "home": ":material/home: Home",
+    "risk": ":material/monitor_heart: Risk",
+    "eyes": ":material/visibility: Eyes",
+    "food": ":material/restaurant: Food",
+    "ask": ":material/forum: Ask",
+    "about": ":material/info: About",
+}
+HOME_CARDS = {  # page: (title, what it does, button text)
+    "risk": ("Risk check", "Answer 14 short questions and see what affects your score the most.", "Check your risk"),
+    "eyes": ("Eye screening", "Upload a clinic's retina photo to look for signs of diabetic eye disease.",
+             "Upload a photo"),
+    "food": ("Food log", "Type an Indian meal and see which food has the most carbs.", "Add a meal"),
+    "ask": ("Ask the guidelines", "Get answers from WHO and Indian guidelines, with the page numbers.",
+            "Ask a question"),
+}
 
 HEALTH_QUESTIONS = {
     # model feature: the question, worded like the survey the model learned from
@@ -44,6 +64,33 @@ REASONS_TITLE = {
     "Higher risk": "What raised your score the most",
     "Lower risk": "What lowered your score the most",
 }
+
+
+def open_page(page: str) -> None:
+    """Switch to another tab. "page" is the key of st.tabs, so changing it changes the open tab."""
+    st.session_state["page"] = PAGES[page]
+
+
+def home_tab() -> None:
+    st.image(str(BANNER_PATH), width="stretch", alt="Four pictures: a drop of blood, an eye, a plate of food and a chat")
+    st.header("Know your risk. Understand your food.")
+    st.markdown("Four AI tools that show the reasons or sources behind their results.")
+
+    names = list(HOME_CARDS)
+    for pair in (names[:2], names[2:]):
+        for column, name in zip(st.columns(2), pair):
+            title, text, button = HOME_CARDS[name]
+            with column.container(border=True, height="stretch"):
+                st.image(str(ICONS_DIR / f"{name}.svg"), width=72, alt="")
+                st.subheader(title)
+                st.markdown(text)
+                st.button(button, type="primary", icon=":material/arrow_forward:", icon_position="right",
+                          on_click=open_page, args=(name,))
+
+    people, foods, documents = st.columns(3)
+    people.metric("People in the survey data", "253,680", border=True)
+    foods.metric("Foods in the databank", "1,014", border=True)
+    documents.metric("Guideline documents", "3", border=True)
 
 
 def show_error(error: Exception) -> None:
@@ -100,6 +147,7 @@ def risk_form() -> dict | None:
 
     if not pressed:
         return None
+    st.session_state.pop("risk_result", None)  # new answers: the old result no longer applies
     answers = {"age": age, "height_cm": height, "weight_kg": weight, "Sex": sex, "GenHlth": health,
                "PhysHlth": sick_days, **yes_no}
     missing = sum(value is None for value in answers.values())
@@ -136,7 +184,7 @@ def show_insights() -> None:
             st.caption(captions[name])
 
 
-@st.fragment  # using another tab doesn't rerun this one, so its result stays on screen
+@st.fragment  # pressing a button here reruns only this tab, which is faster
 def risk_tab() -> None:
     st.header("Check your diabetes risk", icon=":material/monitor_heart:", divider="green")
     st.markdown("For adults who have **not** been told they have diabetes. Your answers are not saved.")
@@ -147,10 +195,11 @@ def risk_tab() -> None:
     if answers:
         try:
             with st.spinner("Checking..."):
-                result = predict_risk(person_from_answers(**answers))
-            show_risk_result(result)
+                st.session_state["risk_result"] = predict_risk(person_from_answers(**answers))
         except CustomException as error:
             show_error(error)
+    if "risk_result" in st.session_state:
+        show_risk_result(st.session_state["risk_result"])
     with st.expander("See what the survey data shows"):
         show_insights()
 
@@ -217,6 +266,7 @@ def eye_tab() -> None:
                "may give less reliable results.")
     upload = st.file_uploader("Retina photo", type=["png", "jpg", "jpeg"], key="retina_photo")
     if upload is None:
+        st.session_state.pop("eye_result", None)
         st.subheader("What your result can be")
         st.caption("You will get one of these four results.")
         show_possible_results()
@@ -228,8 +278,12 @@ def eye_tab() -> None:
         st.error("This file could not be opened as a photo. Please try another one.")
         return
     try:
-        with st.spinner("Checking the photo..."):
-            result = predict_retina(photo)
+        # Check each photo once: opening another page and coming back must not run the model again.
+        checked_id, result = st.session_state.get("eye_result", (None, None))
+        if checked_id != upload.file_id:
+            with st.spinner("Checking the photo..."):
+                result = predict_retina(photo)
+            st.session_state["eye_result"] = (upload.file_id, result)
         show_eye_result(result, photo)
         with st.expander("See all possible results"):
             show_possible_results()
@@ -238,12 +292,56 @@ def eye_tab() -> None:
         st.error("Something went wrong, so there is no result. Please try again.")
 
 
+MAX_SLICES = 5  # more colours than this are hard to tell apart
+
+
+def carbs_by_food(counted: list[dict]) -> pd.DataFrame:
+    """Carbs per food, biggest first. Foods after the first few are added up as "Other foods"."""
+    table = pd.DataFrame({"food": [item["food"] for item in counted],
+                          "carbs": [item["carbs_g"] for item in counted]})
+    table = table.groupby("food", as_index=False)["carbs"].sum()  # the same food typed twice is one slice
+    table = table[table["carbs"] > 0].sort_values("carbs", ascending=False, ignore_index=True)
+    if len(table) > MAX_SLICES:
+        rest = table["carbs"][MAX_SLICES - 1:].sum()
+        table = table.head(MAX_SLICES - 1)
+        table.loc[len(table)] = ["Other foods", rest]
+    return table
+
+
+def show_carb_ring(counted: list[dict], total: float) -> None:
+    """A ring with one slice per food and the total in the middle."""
+    slices = carbs_by_food(counted)
+    if slices.empty:  # nothing with carbs, so there is nothing to draw
+        return
+    slices["label"] = [f"{carbs:.0f} g" for carbs in slices["carbs"]]
+    ring = alt.Chart(slices).mark_arc(innerRadius=70, outerRadius=105, padAngle=0.03, cornerRadius=4).encode(
+        theta=alt.Theta("carbs:Q", stack=True),
+        order=alt.Order("carbs:Q", sort="descending"),
+        color=alt.Color("food:N", sort=None, title=None,
+                        legend=alt.Legend(orient="bottom", columns=1, labelLimit=300, labelFontSize=14)),
+        tooltip=[alt.Tooltip("food:N", title="Food"), alt.Tooltip("label:N", title="Carbs")])
+    grey = "#64807C"  # readable on both the light and the dark background
+    middle = alt.Chart().mark_text(text=f"{total:.0f} g", fontSize=30, fontWeight="bold", color=grey)
+    description = ", ".join(f"{food} {label}" for food, label in zip(slices["food"], slices["label"]))
+    st.altair_chart(ring + middle, height=250 + 24 * len(slices), alt=f"Carbs by food: {description}")
+
+
+def show_biggest_food(counted: list[dict], total: float) -> None:
+    """Name the food with the most carbs. Says nothing for one food, or when two foods tie."""
+    slices = carbs_by_food(counted)
+    grams = [round(carbs) for carbs in slices["carbs"]]
+    if len(grams) > 1 and grams[0] > grams[1] and slices["food"][0] != "Other foods":
+        st.info(f"**{slices['food'][0]}** has the most carbs here: {grams[0]} g of {total:.0f} g.",
+                icon=":material/lightbulb:")
+
+
 def show_food_result(result: dict) -> None:
     counted = [item for item in result["items"] if item["status"] == "ok"]
     skipped = [item for item in result["items"] if item["status"] != "ok"]
 
     if counted:
-        st.metric("Estimated carbs", f"{result['total_carbs_g']:.0f} g", icon=":material/restaurant:", border=True)
+        total = result["total_carbs_g"]
+        st.subheader(f"About {total:.0f} g of carbs")
         if skipped:
             st.warning("Some foods below were not counted, so your real total is probably higher.",
                        title="This total is not complete")
@@ -252,7 +350,12 @@ def show_food_result(result: dict) -> None:
             "Counted as": [item["food"] for item in counted],
             "Carbs (g)": [f"{item['carbs_g']:.0f}" for item in counted],
         })
-        st.table(table.set_index("You typed"), alt="Carbs for each food that was counted")
+        left, right = st.columns(2, vertical_alignment="center")
+        with left:
+            show_carb_ring(counted, total)
+        with right:
+            show_biggest_food(counted, total)
+            st.table(table.set_index("You typed"), alt="Carbs for each food that was counted")
         with st.expander("See how this was calculated"):
             st.markdown("\n".join(f"- **{item['food']}**: {item['basis']}" for item in counted))
         st.caption("Check the \"Counted as\" names, and the serving sizes under \"See how this was calculated\". "
@@ -276,18 +379,19 @@ def food_tab() -> None:
     with st.form("food_form"):
         meal = st.text_input("Your meal", max_chars=300, key="meal", placeholder="2 chapati, dal, 200 g rice")
         pressed = st.form_submit_button("Estimate carbs", type="primary")
-    if not pressed:
-        return
-    if not meal.strip():
-        st.warning("Please type a meal first.")
-        return
-    try:
-        with st.spinner("Looking up your foods..."):
-            result = estimate_carbs(meal)
-        show_food_result(result)
-    except CustomException as error:
-        logging.error(str(error))
-        st.error("Something went wrong, so there is no estimate. Please try again.")
+    if pressed:
+        st.session_state.pop("food_result", None)
+        if not meal.strip():
+            st.warning("Please type a meal first.")
+            return
+        try:
+            with st.spinner("Looking up your foods..."):
+                st.session_state["food_result"] = estimate_carbs(meal)
+        except CustomException as error:
+            logging.error(str(error))
+            st.error("Something went wrong, so there is no estimate. Please try again.")
+    if "food_result" in st.session_state:
+        show_food_result(st.session_state["food_result"])
 
 
 def show_answer(result: dict) -> None:
@@ -326,30 +430,29 @@ def chat_tab() -> None:
         question = st.text_input("Your question", max_chars=300, key="question",
                                  placeholder="What are the symptoms of diabetes?")
         pressed = st.form_submit_button("Ask", type="primary")
-    if not pressed:
-        return
-    if not question.strip():
-        st.warning("Please type a question first.")
-        return
-    try:
-        with st.spinner("Searching the guidelines... The first question can take a minute."):
-            result = answer_question(question)
-        show_answer(result)
-    except CustomException as error:
-        logging.error(str(error))
-        st.error("Something went wrong, so there is no answer. Please try again. In an emergency, call 108.")
+    if pressed:
+        st.session_state.pop("chat_result", None)
+        if not question.strip():
+            st.warning("Please type a question first.")
+            return
+        try:
+            with st.spinner("Searching the guidelines... The first question can take a minute."):
+                st.session_state["chat_result"] = answer_question(question)
+        except CustomException as error:
+            logging.error(str(error))
+            st.error("Something went wrong, so there is no answer. Please try again. In an emergency, call 108.")
+    if "chat_result" in st.session_state:
+        show_answer(st.session_state["chat_result"])
 
 
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
-st.image(str(BANNER_PATH), width="stretch", alt="Four pictures: a drop of blood, an eye, a plate of food and a chat")
 st.title("Diabetes Care Assistant")
-st.markdown("Check your diabetes risk, screen a retina photo, estimate the carbs in an Indian meal, "
-            "or ask the diabetes guidelines.")
 st.markdown("**A student project that supports decisions. It never replaces a doctor.**")
 
-risk, eyes, food, chat, about = st.tabs([":material/monitor_heart: Risk", ":material/visibility: Eyes",
-                                  ":material/restaurant: Food", ":material/forum: Ask",
-                                  ":material/info: About"])
+# on_change="rerun" lets the Home buttons open a tab through st.session_state["page"].
+home, risk, eyes, food, chat, about = st.tabs(list(PAGES.values()), key="page", on_change="rerun")
+with home:
+    home_tab()
 with risk:
     risk_tab()
 with eyes:

@@ -11,7 +11,7 @@ toolbarMode = "viewer"  # hides Streamlit's own "Deploy" button
 [theme]
 headingFontSizes = ["2.25rem", "1.75rem", "1.25rem"]  # title, tab heading, form section
 headingFontWeights = [800, 700, 700]
-metricValueFontSize = "3rem"
+metricValueFontSize = "2rem"
 baseRadius = "large"
 buttonRadius = "full"  # pill-shaped buttons
 paddingTop = "1rem"
@@ -22,7 +22,8 @@ backgroundColor = "#F3FAF9"
 secondaryBackgroundColor = "#FFFFFF"
 textColor = "#12302D"
 borderColor = "#B9DAD5"
-chartCategoricalColors = ["#0F766E"]
+# Chart colours checked for colour-blind readers: neighbouring colours stay easy to tell apart.
+chartCategoricalColors = ["#008B7C", "#D98A00", "#6D5BD0", "#D9577F", "#2F80D0"]
 
 [theme.dark]
 primaryColor = "#0C8A7E"
@@ -30,4 +31,4 @@ backgroundColor = "#0B1517"
 secondaryBackgroundColor = "#14262A"
 textColor = "#E6F2F0"
 borderColor = "#28464A"
-chartCategoricalColors = ["#2DD4BF"]
+chartCategoricalColors = ["#17A594", "#C9820F", "#8B7BE8", "#D65C86", "#3B8BDB"]
