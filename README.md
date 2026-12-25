@@ -75,7 +75,6 @@ from [console.groq.com/keys](https://console.groq.com/keys). Set `LLM_PROVIDER=c
 ```
 src/diabetes_care/   reusable code (config, logger, one folder per module)
 notebooks/           exploration
-api/                 FastAPI backend
 app/                 Streamlit frontend
 tests/               tests
 docs/                plan and guideline PDFs

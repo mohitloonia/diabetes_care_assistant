@@ -53,7 +53,7 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
       (keep samples local, no APTOS photos in the public app or committed notebook outputs)
 
 ## 7. App
-Streamlit and FastAPI both call the functions in `src/`; Streamlit doesn't depend on FastAPI.
+Streamlit only, no separate API: the app calls the functions in `src/` directly.
 - [x] Eye model: reject pictures that aren't retina photos (it told a blank page to see a doctor)
 - [x] Risk model: retrain with 13 questions (dropped 8 that were US-specific or misleading)
 - [x] Keep people's questions and answers out of the log files
@@ -62,7 +62,6 @@ Streamlit and FastAPI both call the functions in `src/`; Streamlit doesn't depen
   - [x] Eye screening
   - [x] Food log
   - [x] Ask the guidelines
-- [ ] FastAPI endpoints in `api/main.py`
 - [ ] Disclaimer on every result
 
 ## Optional extra (after step 7)
