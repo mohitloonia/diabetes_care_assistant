@@ -15,6 +15,7 @@ import streamlit as st
 from PIL import Image
 
 from diabetes_care.chatbot.answer import answer_question
+from diabetes_care.config import DISCLAIMER
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
 from diabetes_care.nutrition.estimate import estimate_carbs
@@ -159,17 +160,36 @@ CHAT_EXAMPLES = ["What are the symptoms of diabetes?", "How should low blood sug
                  "Can I eat sugar-free ice cream?"]
 
 EYE_BOXES = {
-    # mode: (box colour, title). "No referral" is blue, not green: it must not look like "all clear".
-    "refer": (st.error, "See an eye doctor"),
-    "uncertain": (st.warning, "Uncertain"),
-    "no_refer": (st.info, "No referral suggested"),
-    "not_retina": (st.warning, "Photo not checked"),
+    # mode: (box colour, title, icon). "no_refer" is blue, not green: it must not look like "all clear".
+    "refer": (st.error, "See an eye doctor", ":material/stethoscope:"),
+    "uncertain": (st.warning, "Uncertain", ":material/help:"),
+    "no_refer": (st.info, "No extra eye doctor visit suggested", ":material/visibility:"),
+    "not_retina": (st.warning, "Photo not checked", ":material/hide_image:"),
+}
+
+EYE_MEANINGS = {  # what each result means, for people who have not uploaded a photo yet
+    "refer": "The photo shows signs of diabetic retinopathy. Please get your eyes checked.",
+    "uncertain": "The model is not sure. An eye expert needs to look at the photo.",
+    "no_refer": "We did not find signs that need an eye doctor. Small changes are still possible, so "
+                "keep going for your regular eye checks.",
+    "not_retina": "This doesn't look like a retina photo. Please upload another one.",
 }
 
 
+def show_possible_results() -> None:
+    """The four possible results, two in each row, in the same colours as the real ones."""
+    modes = list(EYE_BOXES)
+    for pair in (modes[:2], modes[2:]):
+        for column, mode in zip(st.columns(2), pair):
+            box, title, icon = EYE_BOXES[mode]
+            with column:
+                box(EYE_MEANINGS[mode], title=title, icon=icon)
+
+
 def show_eye_result(result: dict, photo: Image.Image) -> None:
-    box, title = EYE_BOXES[result["mode"]]
-    box(result["message"], title=title, icon=":material/visibility:")
+    st.subheader("Your result")
+    box, title, icon = EYE_BOXES[result["mode"]]
+    box(result["message"], title=title, icon=icon)
     if result["mode"] == "not_retina":
         return
 
@@ -197,6 +217,10 @@ def eye_tab() -> None:
                "may give less reliable results.")
     upload = st.file_uploader("Retina photo", type=["png", "jpg", "jpeg"], key="retina_photo")
     if upload is None:
+        st.subheader("What your result can be")
+        st.caption("You will get one of these four results.")
+        show_possible_results()
+        st.markdown(f"**{DISCLAIMER}**")
         return
     try:
         photo = Image.open(upload).convert("RGB")
@@ -207,6 +231,8 @@ def eye_tab() -> None:
         with st.spinner("Checking the photo..."):
             result = predict_retina(photo)
         show_eye_result(result, photo)
+        with st.expander("See all possible results"):
+            show_possible_results()
     except CustomException as error:
         logging.error(str(error))
         st.error("Something went wrong, so there is no result. Please try again.")

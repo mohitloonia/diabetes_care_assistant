@@ -48,6 +48,11 @@ def open_app() -> AppTest:
     return app
 
 
+def tab(app: AppTest, name: str):
+    """One tab only, so a test can't pass or fail because of something on another tab."""
+    return next(t for t in app.tabs if t.label.endswith(name))
+
+
 def press(app: AppTest, label: str) -> None:
     """Press the button with this text."""
     next(b for b in app.button if b.label == label).click().run()
@@ -56,8 +61,8 @@ def press(app: AppTest, label: str) -> None:
 def test_unanswered_questions_give_no_result():
     app = open_app()
     press(app, "Check my risk")
-    assert "14" in app.warning[0].value  # 13 features, but BMI needs two answers
-    assert not app.error
+    assert "14" in tab(app, "Risk").warning[0].value  # 13 features, but BMI needs two answers
+    assert not tab(app, "Risk").error
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="model not trained yet")
@@ -69,8 +74,8 @@ def test_risk_check_shows_result_reasons_and_disclaimer():
         app.segmented_control(key=key).set_value(value)
     press(app, "Check my risk")
     assert not app.exception
-    assert "doctor" in app.error[0].value  # this person is at higher risk
-    shown = " ".join(m.value for m in app.markdown)
+    assert "doctor" in tab(app, "Risk").error[0].value  # this person is at higher risk
+    shown = " ".join(m.value for m in tab(app, "Risk").markdown)
     assert DISCLAIMER in shown and "BMI: 36" in shown
 
 
@@ -87,11 +92,19 @@ def upload_photo(content: bytes) -> AppTest:
     return app
 
 
+def test_eye_tab_explains_the_possible_results_before_an_upload():
+    eyes = tab(open_app(), "Eyes")
+    titles = [box.proto.title for box in (*eyes.error, *eyes.warning, *eyes.info)]
+    assert titles == ["See an eye doctor", "Uncertain", "Photo not checked", "No extra eye doctor visit suggested"]
+    assert DISCLAIMER in " ".join(m.value for m in eyes.markdown)
+    assert "Your result" not in [s.value for s in eyes.subheader]
+
+
 def test_eye_tab_rejects_other_pictures_and_broken_files():
     wrong = upload_photo(png())
-    assert "doesn't look like a retina photo" in wrong.warning[0].value
+    assert "doesn't look like a retina photo" in tab(wrong, "Eyes").warning[0].value
     broken = upload_photo(b"this is not a picture")
-    assert "could not be opened" in broken.error[0].value
+    assert "could not be opened" in tab(broken, "Eyes").error[0].value
 
 
 @pytest.mark.parametrize("probs, box, shows_grade", [
@@ -106,12 +119,13 @@ def test_eye_tab_shows_each_result_safely(monkeypatch, probs, box, shows_grade):
     result |= {"heatmap": Image.new("RGB", (50, 50)) if concern else None, "explanation": "Why"}
     monkeypatch.setattr("diabetes_care.retina.predict.predict_retina", lambda photo: result)
 
-    app = upload_photo(png())
-    assert result["message"] in [b.value for b in getattr(app, box)]
-    shown = " ".join(m.value for m in app.markdown)
+    eyes = tab(upload_photo(png()), "Eyes")
+    assert getattr(eyes, box)[0].value == result["message"]  # the person's own result comes first
+    assert "See all possible results" in [e.label for e in eyes.expander]
+    shown = " ".join(m.value for m in eyes.markdown)
     assert DISCLAIMER in shown
     assert ("Closest grade" in shown) == shows_grade
-    everything = shown + " ".join(c.value for c in app.caption)
+    everything = shown + " ".join(c.value for c in eyes.caption)
     assert "Moderate" not in everything and str(result["referral_probability"]) not in everything
 
 
@@ -127,7 +141,7 @@ def test_food_tab_total_and_uncounted_foods(meal, total, complete):
     press(app, "Estimate carbs")
     assert not app.exception
     assert [m.value for m in app.metric] == ([total] if total else [])
-    shown = " ".join(m.value for m in app.markdown)
+    shown = " ".join(m.value for m in tab(app, "Food").markdown)
     assert ("Not counted" in shown) == (not complete)
     assert DISCLAIMER in shown
 
@@ -175,8 +189,8 @@ def test_chat_tab_shows_each_safe_reply(monkeypatch, mode, box):
     monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question",
                         lambda question: reply(mode, MESSAGES[mode], sources))
     app = ask("a question")
-    assert MESSAGES[mode] in [b.value for b in getattr(app, box)]
-    assert DISCLAIMER in " ".join(m.value for m in app.markdown)
+    assert MESSAGES[mode] in [b.value for b in getattr(tab(app, "Ask"), box)]
+    assert DISCLAIMER in " ".join(m.value for m in tab(app, "Ask").markdown)
     assert [t.value for t in app.text] == [s["text"] for s in sources]
 
 
@@ -184,7 +198,7 @@ def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
     monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question",
                         lambda question: reply("answer", "Take ~15 g ~now [2].", [{**SOURCE, "number": 2}]))
     app = ask("a question")
-    shown = " ".join(m.value for m in app.markdown)
+    shown = " ".join(m.value for m in tab(app, "Ask").markdown)
     assert "Take \\~15 g \\~now [2]." in shown  # not shown as crossed-out text
     assert DISCLAIMER in shown
     assert "[2] WHO guide, page 7" in [e.label for e in app.expander]
@@ -192,13 +206,13 @@ def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
 
 
 def test_chat_tab_empty_question_and_failure(monkeypatch):
-    assert "type a question" in ask("  ").warning[0].value
+    assert "type a question" in tab(ask("  "), "Ask").warning[0].value
 
     def broken(question):
         raise CustomException("secret detail")
 
     monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question", broken)
-    message = ask("a question").error[0].value
+    message = tab(ask("a question"), "Ask").error[0].value
     assert "108" in message and "secret detail" not in message
 
 

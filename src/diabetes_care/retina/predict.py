@@ -27,7 +27,7 @@ GRADE_CONFIDENCE = 0.70  # show the grade only if the model gives it at least 70
 URGENT_GRADE = 4         # proliferative: "see an eye doctor soon"
 
 MESSAGES = {
-    "no_refer": "No signs needing an eye doctor were found. Keep up regular eye checks.",
+    "no_refer": "We did not find signs that need an eye doctor. Keep going for your regular eye checks.",
     "refer": "Signs of diabetic retinopathy. Please see an eye doctor.",
     "refer_urgent": "Signs of advanced retinopathy. Please see an eye doctor soon.",
     "uncertain": "Uncertain, needs expert review.",
@@ -37,7 +37,7 @@ MESSAGES = {
 
 EXPLANATIONS = {
     "heatmap": "Red areas raised the referral score the most.",
-    "no_heatmap": "No area raised enough concern for a referral.",
+    "no_heatmap": "No part of the photo raised enough concern to suggest an eye doctor visit.",
 }
 
 

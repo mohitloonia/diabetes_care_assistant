@@ -13,7 +13,7 @@ This is a student portfolio project. It shows four small AI tools for diabetes c
 **How it works:** an EfficientNet-B0 image model looks for signs of diabetic retinopathy. Grad-CAM marks the areas that raised the score.
 
 **Test result (523 photos from an eye hospital in India):**
-- **Recall 96.5%:** it flagged 195 of 202 eyes that needed an eye doctor and missed 7. In the app, 5 of those 7 get "No referral suggested" and 2 get "Uncertain".
+- **Recall 96.5%:** it flagged 195 of 202 eyes that needed an eye doctor and missed 7. In the app, 5 of those 7 get "No extra eye doctor visit suggested" and 2 get "Uncertain".
 - **Precision 85.9%:** it also flagged 32 healthy or mild eyes and correctly cleared 289.
 
 **Limits:** these numbers are slightly optimistic, because one setting was changed after seeing an earlier test result. Photos from other cameras were not tested.
