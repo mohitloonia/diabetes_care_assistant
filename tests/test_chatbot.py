@@ -185,6 +185,13 @@ def test_fact_check_drops_unsupported_sentences():
     assert keep_supported("Is juice okay?", [], answer, ask=lambda s, u: "A. YES\nB YES\n**C** YES") == answer
 
 
+def test_citations_survive_when_the_sentence_holding_them_is_dropped():
+    # Seen in the app: every citation came after the last sentence, which the fact-check then dropped.
+    answer = f"{NO_DIRECT_ANSWER} Sugar-free foods may be loaded with fats. Ice cream is bad. [3][1]"
+    kept = keep_supported("Can I eat it?", [], answer, ask=lambda s, u: "A YES\nB YES\nC NO")
+    assert kept == f"{NO_DIRECT_ANSWER} Sugar-free foods may be loaded with fats [3][1]."
+
+
 def test_nothing_left_after_fact_check_shows_sources():
     assert answer_question("Is juice okay?", retriever=GOOD, llm=lambda q, p: "")["mode"] == "sources_only"
 

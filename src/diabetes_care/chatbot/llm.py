@@ -61,20 +61,36 @@ def split_sentences(answer: str) -> list[str]:
     return [s.strip() for s in re.split(r"(?<=[.\]])\s+(?=[A-Z])", answer) if s.strip()]
 
 
+def cite_every_sentence(sentences: list[str]) -> list[str]:
+    """Give a sentence without a citation the citation of the next sentence that has one.
+
+    The LLM sometimes puts all its citations after the last sentence. If the fact-check then dropped
+    that sentence, the citations of the good sentences were lost with it.
+    """
+    cited, next_citation = [], ""
+    for sentence in reversed(sentences):  # backwards, so the next citation is already known
+        own = "".join(re.findall(r"\[\d+\]", sentence))
+        if own:
+            next_citation = own
+        elif next_citation and sentence != NO_DIRECT_ANSWER:  # that sentence states no fact to cite
+            sentence = f"{sentence.rstrip('.')} {next_citation}."
+        cited.append(sentence)
+    return cited[::-1]
+
+
 def keep_supported(question: str, passages: list[dict], answer: str, ask) -> str:
     """Second LLM call: drop every sentence the cited passages don't directly state. May return "".
 
     A sentence without a clear YES is dropped, so a confused checker removes text, never adds it.
     """
-    sentences = split_sentences(answer)
+    sentences = cite_every_sentence(split_sentences(answer))
     lettered = "\n".join(f"{chr(65 + i)}. {s}" for i, s in enumerate(sentences))
     verdicts = ask(CHECK_PROMPT, f"{build_prompt(question, passages)}\n\nAnswer sentences:\n{lettered}")
     supported = set(re.findall(r"^\W*([A-Z])\W+YES\b", verdicts, re.MULTILINE))
     dropped = [s for i, s in enumerate(sentences) if chr(65 + i) not in supported]
-    if not dropped:
-        return answer
-    # Count only: questions and answers can be about someone's health, so they stay out of the log.
-    logging.warning(f"Fact-check dropped {len(dropped)} of {len(sentences)} sentences")
+    if dropped:
+        # Count only: questions and answers can be about someone's health, so they stay out of the log.
+        logging.warning(f"Fact-check dropped {len(dropped)} of {len(sentences)} sentences")
     return " ".join(s for s in sentences if s not in dropped)
 
 
