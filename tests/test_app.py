@@ -46,9 +46,14 @@ def open_app() -> AppTest:
     return app
 
 
+def press(app: AppTest, label: str) -> None:
+    """Press the button with this text."""
+    next(b for b in app.button if b.label == label).click().run()
+
+
 def test_unanswered_questions_give_no_result():
     app = open_app()
-    app.button[0].click().run()
+    press(app, "Check my risk")
     assert "14" in app.warning[0].value  # 13 features, but BMI needs two answers
     assert not app.error
 
@@ -60,7 +65,7 @@ def test_risk_check_shows_result_reasons_and_disclaimer():
         app.number_input(key=key).set_value(value)
     for key, value in CHOICES.items():
         app.segmented_control(key=key).set_value(value)
-    app.button[0].click().run()
+    press(app, "Check my risk")
     assert not app.exception
     assert "doctor" in app.error[0].value  # this person is at higher risk
     shown = " ".join(m.value for m in app.markdown)
@@ -117,7 +122,7 @@ def test_eye_tab_shows_each_result_safely(monkeypatch, probs, box, shows_grade):
 def test_food_tab_total_and_uncounted_foods(meal, total, complete):
     app = open_app()
     app.text_input(key="meal").set_value(meal)
-    app.button[1].click().run()
+    press(app, "Estimate carbs")
     assert not app.exception
     assert [m.value for m in app.metric] == ([total] if total else [])
     shown = " ".join(m.value for m in app.markdown)
@@ -128,7 +133,7 @@ def test_food_tab_total_and_uncounted_foods(meal, total, complete):
 def ask(question: str) -> AppTest:
     app = open_app()
     app.text_input(key="question").set_value(question)
-    app.button[2].click().run()
+    press(app, "Ask")
     assert not app.exception
     return app
 
@@ -168,3 +173,11 @@ def test_chat_tab_empty_question_and_failure(monkeypatch):
     monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question", broken)
     message = ask("a question").error[0].value
     assert "108" in message and "secret detail" not in message
+
+
+@pytest.mark.parametrize("example, box", [("2 idli, sambar", "meal"), ("What are the symptoms of diabetes?", "question")])
+def test_example_button_fills_the_box_only(example, box):
+    app = open_app()
+    press(app, example)
+    assert app.text_input(key=box).value == example
+    assert not app.metric and not app.expander  # nothing is sent until the person presses the main button

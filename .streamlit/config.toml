@@ -3,3 +3,14 @@ gatherUsageStats = false  # don't send usage data to Streamlit
 
 [server]
 maxUploadSize = 20  # MB, plenty for one eye photo
+
+# Teal, so that red is only used for warnings. Light and dark mode follow the visitor's device.
+[theme]
+headingFontSizes = ["2.25rem", "1.75rem", "1.25rem"]  # title, tab heading, form section
+paddingTop = "1rem"
+
+[theme.light]
+primaryColor = "#0F766E"
+
+[theme.dark]
+primaryColor = "#0C8A7E"

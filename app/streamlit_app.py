@@ -22,16 +22,18 @@ from diabetes_care.risk.form import person_from_answers
 from diabetes_care.risk.insights import INSIGHTS_PATH
 from diabetes_care.risk.predict import GENERAL_HEALTH, predict_risk
 
-YES_NO_QUESTIONS = {
+HEALTH_QUESTIONS = {
     # model feature: the question, worded like the survey the model learned from
     "HighBP": "Has a doctor ever told you that you have high blood pressure?",
     "HighChol": "Has a doctor ever told you that you have high cholesterol?",
     "Stroke": "Have you ever had a stroke?",
     "HeartDiseaseorAttack": "Have you ever had heart disease or a heart attack?",
+    "DiffWalk": "Do you have serious difficulty walking or climbing stairs?",
+}
+HABIT_QUESTIONS = {
     "PhysActivity": "Did you do any physical activity in the past 30 days, apart from your job?",
     "Fruits": "Do you eat fruit at least once a day?",
     "Veggies": "Do you eat vegetables at least once a day?",
-    "DiffWalk": "Do you have serious difficulty walking or climbing stairs?",
 }
 REASONS_TITLE = {
     "Higher risk": "What raised your score the most",
@@ -45,12 +47,33 @@ def show_error(error: Exception) -> None:
     st.error("Something went wrong, so there is no result. Please check your answers and try again.")
 
 
+def show_examples(examples: list[str], key: str) -> None:
+    """One button per example. Clicking it fills the text box called `key`; the person still presses the main button."""
+    st.caption("Try an example:")
+    with st.container(horizontal=True):
+        for example in examples:
+            # on_click runs before the page is drawn again, so the text box already shows the example.
+            st.button(example, key=f"{key}_{example}", on_click=st.session_state.update, args=({key: example},))
+
+
+def yes_no_questions(questions: dict[str, str]) -> dict:
+    """Yes/No questions, two per row. Returns {model feature: 1, 0 or None if not answered}."""
+    answers = {}
+    features = list(questions)
+    for start in range(0, len(features), 2):
+        for column, feature in zip(st.columns(2), features[start:start + 2]):
+            answers[feature] = column.segmented_control(questions[feature], [1, 0], key=feature,
+                                                        format_func=lambda code: "Yes" if code else "No")
+    return answers
+
+
 def risk_form() -> dict | None:
     """The 13 questions. Returns the answers when the button is pressed, else None.
 
     Nothing is filled in beforehand, so a skipped question can't count as an answer.
     """
     with st.form("risk_form"):
+        st.subheader("About you")
         left, right = st.columns(2)
         with left:
             age = st.number_input("Age (years)", 18, 110, value=None, key="age")
@@ -59,13 +82,15 @@ def risk_form() -> dict | None:
             height = st.number_input("Height (cm)", 120, 220, value=None, key="height")
             weight = st.number_input("Weight (kg)", 30, 250, value=None, key="weight")
 
+        st.subheader("Your health")
         health = st.segmented_control("How is your health in general?", list(GENERAL_HEALTH),
                                       format_func=lambda code: GENERAL_HEALTH[code].capitalize(), key="GenHlth")
         sick_days = st.number_input("In the past 30 days, on how many days was your physical health not good?",
                                     0, 30, value=None, key="PhysHlth")
-        yes_no = {feature: st.segmented_control(question, [1, 0], key=feature,
-                                                format_func=lambda code: "Yes" if code else "No")
-                  for feature, question in YES_NO_QUESTIONS.items()}
+        yes_no = yes_no_questions(HEALTH_QUESTIONS)
+
+        st.subheader("Your habits")
+        yes_no |= yes_no_questions(HABIT_QUESTIONS)
         pressed = st.form_submit_button("Check my risk", type="primary")
 
     if not pressed:
@@ -125,6 +150,10 @@ def risk_tab() -> None:
     st.divider()
     show_insights()
 
+
+FOOD_EXAMPLES = ["2 chapati, dal, 200 g rice", "2 idli, sambar", "1 plate poha"]
+CHAT_EXAMPLES = ["What are the symptoms of diabetes?", "How should low blood sugar be treated?",
+                 "Can I eat sugar-free ice cream?"]
 
 EYE_BOXES = {
     # mode: (box colour, title). "No referral" is blue, not green: it must not look like "all clear".
@@ -212,6 +241,7 @@ def show_food_result(result: dict) -> None:
 def food_tab() -> None:
     st.header("Estimate the carbs in a meal")
     st.markdown("Type what you ate, with amounts if you know them. Your meal is not saved.")
+    show_examples(FOOD_EXAMPLES, key="meal")
     with st.form("food_form"):
         meal = st.text_input("Your meal", max_chars=300, key="meal", placeholder="2 chapati, dal, 200 g rice")
         pressed = st.form_submit_button("Estimate carbs", type="primary")
@@ -260,6 +290,7 @@ def chat_tab() -> None:
                 "If they don't cover your question, it says so.")
     st.caption("Each question is answered on its own, so write it in full. This website doesn't save it, but it is "
                "sent to an AI service (Groq) to write the answer. Don't include names or private details.")
+    show_examples(CHAT_EXAMPLES, key="question")
     with st.form("chat_form"):
         question = st.text_input("Your question", max_chars=300, key="question",
                                  placeholder="What are the symptoms of diabetes?")
@@ -279,10 +310,13 @@ def chat_tab() -> None:
 
 
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
-st.title("Diabetes Care Assistant")
-st.markdown("A student project that supports decisions. It never replaces a doctor.")
+st.title("Diabetes Care Assistant", icon=":material/health_and_safety:")
+st.markdown("Check your diabetes risk, screen a retina photo, estimate the carbs in an Indian meal, "
+            "or ask the diabetes guidelines.")
+st.markdown("**A student project that supports decisions. It never replaces a doctor.**")
 
-risk, eyes, food, chat = st.tabs(["Risk check", "Eye screening", "Food log", "Ask the guidelines"])
+risk, eyes, food, chat = st.tabs([":material/monitor_heart: Risk", ":material/visibility: Eyes",
+                                  ":material/restaurant: Food", ":material/forum: Ask"])
 with risk:
     risk_tab()
 with eyes:
