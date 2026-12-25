@@ -71,6 +71,19 @@ def remove_hospital_steps(answer: str) -> str:
     return " ".join(s for s in split_sentences(answer) if not HOSPITAL_PATTERN.search(s))
 
 
+# WHO refers people to a specialist when total cholesterol is above 8 mmol/L (310 mg/dL). In tests the
+# LLM called it just "a concern", which makes 300 sound fine. So a sentence with this level must say "refer".
+REFERRAL_LEVEL_PATTERN = re.compile(r"\b310\b|(?<![\d.])8(?:\.0)? ?mmol", re.IGNORECASE)
+
+
+def remove_unexplained_referral_level(answer: str) -> str:
+    """Drop sentences that give the referral level without saying it is for referral. May return ""."""
+    if not REFERRAL_LEVEL_PATTERN.search(answer):
+        return answer
+    return " ".join(s for s in split_sentences(answer)
+                    if not REFERRAL_LEVEL_PATTERN.search(s) or "refer" in s.lower())
+
+
 # A personal medicine question needs all three: a medicine word, "I/my/me", and an action.
 # "What is the first medicine for type 2 diabetes?" is general, so it is allowed.
 MEDICINE_PATTERN = re.compile(
@@ -160,6 +173,7 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
         text = remove_hospital_steps(text)
         if not text:  # the whole answer was hospital treatment: this person needs help, not steps
             return reply("emergency", MESSAGES["emergency"])
+        text = remove_unexplained_referral_level(text)
         if not CITATION_PATTERN.search(text):  # an answer that cites nothing can't be trusted
             logging.warning(f"LLM answer without citations, showing sources instead")
             return sources_only(question, passages)

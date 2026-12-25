@@ -38,6 +38,12 @@ MEDICAL_TERMS = {
     r"\bbp\b": "blood pressure",
     r"cholesterol": "lipid profile LDL",
     r"tests?\b.*\bdiagnosed": "investigations creatinine lipid profile urine albumin ECG",
+    # "sugar less ice cream" is about food, but "sugar less than 70" is about blood glucose.
+    (r"sugar[- ]?free|sugar[- ]?less(?! than)|zero[- ]sugar|no added sugar|artificial sugar|sweetener|"
+     r"stevia|aspartame|saccharin|sucralose"): "sugar-free foods, sugar substitutes such as aspartame, saccharin",
+    r"\bdiet (?:coke|cola|pepsi|soda|drinks?)": "sugar substitutes used to sweeten beverages such as aspartame",
+    (r"ice[- ]?creams?\b|\bbiscuits?\b|\bcookies?\b|\bcakes?\b|\bchips\b|cold drinks?\b|soft drinks?\b|"
+     r"\b(?:cola|coke|pepsi)\b"): "ultra-processed foods UPFs examples",
 }
 
 

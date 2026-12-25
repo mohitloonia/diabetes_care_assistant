@@ -11,12 +11,12 @@ import pytest
 
 from diabetes_care.chatbot import llm as llm_module
 from diabetes_care.chatbot.answer import (LOW_SUGAR_NOTE, MESSAGES, MIN_SCORE, TEASPOON_NOTE, answer_question,
-                                           safety_check, unsupported_numbers)
+                                           remove_unexplained_referral_level, safety_check, unsupported_numbers)
 from diabetes_care.chatbot.chunking import split_words
 from diabetes_care.chatbot.documents import GUIDELINES_BY_KEY, clean_text, read_pages
 from diabetes_care.config import GUIDELINES_DIR
 from diabetes_care.chatbot.index import INDEX_PATH
-from diabetes_care.chatbot.llm import keep_supported, NOT_FOUND, build_prompt, generate, tidy_answer
+from diabetes_care.chatbot.llm import NO_DIRECT_ANSWER, NOT_FOUND, build_prompt, generate, keep_supported, tidy_answer
 from diabetes_care.chatbot.retrieve import Retriever, expand_query
 from diabetes_care.config import DISCLAIMER
 
@@ -85,6 +85,9 @@ def test_retriever_finds_the_matching_chunk():
     ("What should my blood sugar be before meals?", "pre-prandial"),
     ("Is my sugar low?", "hypoglycaemia"),
     ("How often should I get my eyes checked?", "retinopathy"),
+    ("can i eat sugar less ice cream in diabetes", "sugar-free foods"),
+    ("can i eat sugar less ice cream in diabetes", "ultra-processed foods"),
+    ("Is diet cola okay for diabetes?", "sugar substitutes"),
 ])
 def test_expand_query_adds_guideline_words(question, added):
     assert added in expand_query(question)
@@ -93,6 +96,10 @@ def test_expand_query_adds_guideline_words(question, added):
 def test_expand_query_leaves_diet_sugar_alone():
     # In diet questions "sugar" means table sugar, so nothing is added.
     assert expand_query("How much sugar is allowed per day?") == "How much sugar is allowed per day?"
+
+
+def test_sugar_less_than_a_number_is_not_about_sugar_free_food():
+    assert "sugar-free" not in expand_query("Is blood sugar less than 70 dangerous?")
 
 
 # ---------- answering, with fake retriever and fake LLM ----------
@@ -190,6 +197,21 @@ def test_hospital_treatment_is_removed_from_answers():
     assert only_hospital["mode"] == "emergency"
 
 
+@pytest.mark.parametrize("sentence, kept", [
+    ("Total cholesterol above 8 mmol/L (310 mg/dL) is a concern [1].", False),
+    ("WHO says to refer people with total cholesterol above 310 mg/dL [1].", True),
+    ("Total cholesterol of 5.8 mmol/L is mentioned [1].", True),  # 5.8 is not 8
+])
+def test_cholesterol_referral_level_must_say_refer(sentence, kept):
+    assert remove_unexplained_referral_level(sentence) == (sentence if kept else "")
+
+
+def test_answer_with_only_an_unexplained_referral_level_shows_sources():
+    result = answer_question("Is a cholesterol level of 300 okay?", retriever=GOOD,
+                             llm=lambda q, p: "Above 310 mg/dL is a concern [1].")
+    assert result["mode"] == "sources_only"
+
+
 def test_answer_with_made_up_number_is_not_shown():
     # FakeRetriever passages say "passage on page 19": the number 15 is in none of them.
     result = answer_question("How to treat low sugar?", retriever=GOOD, llm=lambda q, p: "Take 15 g of sugar [1].")
@@ -224,6 +246,14 @@ def test_tidy_answer_converts_other_citation_styles():
     assert tidy_answer(text) == "Aim for 7.0 % [1]. Check feet [2]."
 
 
+def test_no_direct_answer_sentence_is_not_enough_alone():
+    # It states no fact, so its citation is removed, and without any cited fact the passages are shown.
+    text = tidy_answer(f"{NO_DIRECT_ANSWER} [1]")
+    assert text == NO_DIRECT_ANSWER
+    result = answer_question("Can I eat ice cream?", retriever=GOOD, llm=lambda q, p: text)
+    assert result["mode"] == "sources_only"
+
+
 def test_generate_without_key_returns_none(monkeypatch):
     monkeypatch.delenv("GROQ_API_KEY", raising=False)
     assert generate("Q?", [], provider="groq") is None
@@ -248,3 +278,16 @@ def test_real_index_finds_the_right_documents():
     in_scope = results[results["in_scope"]]
     assert in_scope["hit_at_k"].mean() >= 0.9
     assert (in_scope["top_score"] >= MIN_SCORE).all()
+
+
+@pytest.mark.skipif(not INDEX_PATH.exists(), reason="run python -m diabetes_care.chatbot.index first")
+@pytest.mark.parametrize("question, words", [
+    ("can i eat sugar less ice cream in diabetes", ["Sugar-free foods may be loaded", "ice creams"]),
+    ("Are artificial sweeteners safe in diabetes?", ["non-calorie sugar substitutes"]),
+    ("Is diet cola okay for diabetes?", ["non-calorie sugar substitutes"]),
+    ("Can I eat sugar free biscuits?", ["Sugar-free foods may be loaded"]),
+])
+def test_real_index_finds_sugar_free_passages(question, words):
+    from diabetes_care.chatbot.retrieve import get_retriever
+    found = " ".join(p["text"] for p in get_retriever().search(question))
+    assert all(w in found for w in words)
