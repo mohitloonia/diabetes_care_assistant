@@ -1,6 +1,7 @@
 """Tests for the website: they fill in the page and press the buttons, without a browser."""
 
 import io
+import json
 
 import pandas as pd
 import pytest
@@ -12,10 +13,11 @@ from diabetes_care.config import DISCLAIMER, PROJECT_ROOT
 from diabetes_care.exception import CustomException
 from diabetes_care.nutrition.data import INDB_PATH
 from diabetes_care.retina.predict import decide
+from diabetes_care.retina.train import METRICS_PATH as RETINA_METRICS_PATH
 from diabetes_care.risk.data import FEATURES
 from diabetes_care.risk.form import age_group, bmi_from, person_from_answers
 from diabetes_care.risk.insights import diabetes_rate
-from diabetes_care.risk.train import MODEL_PATH
+from diabetes_care.risk.train import METRICS_PATH as RISK_METRICS_PATH, MODEL_PATH
 
 NUMBERS = {"age": 67, "height": 165, "weight": 98, "PhysHlth": 15}
 CHOICES = {"Sex": 1, "GenHlth": 4, "HighBP": 1, "HighChol": 1, "Stroke": 0, "HeartDiseaseorAttack": 1,
@@ -130,6 +132,31 @@ def test_food_tab_total_and_uncounted_foods(meal, total, complete):
     assert DISCLAIMER in shown
 
 
+@pytest.mark.skipif(not INDB_PATH.exists(), reason="INDB not downloaded")
+def test_food_tab_still_shows_serving_sizes():
+    app = open_app()
+    app.text_input(key="meal").set_value("2 chapati")
+    press(app, "Estimate carbs")
+    details = next(e for e in app.expander if e.label == "See how this was calculated")
+    assert "about 36 g" in details.markdown[0].value
+
+
+def confusion_text(path) -> list[str]:
+    """The numbers the About tab must show, from a saved result file."""
+    saved = json.loads(path.read_text())
+    result = saved.get("xgboost") or saved["test"]
+    counts = [f"{n:,}" for n in result["confusion_matrix"].values()]
+    return [f"Recall {result['recall']:.1%}", f"Precision {result['precision']:.1%}", *counts]
+
+
+@pytest.mark.parametrize("path", [RISK_METRICS_PATH, RETINA_METRICS_PATH])
+def test_about_tab_matches_the_saved_results(path):
+    if not path.exists():
+        pytest.skip("model not trained yet")
+    about = (PROJECT_ROOT / "app" / "about.md").read_text(encoding="utf-8")
+    assert [text for text in confusion_text(path) if text not in about] == []
+
+
 def ask(question: str) -> AppTest:
     app = open_app()
     app.text_input(key="question").set_value(question)
@@ -160,7 +187,7 @@ def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
     shown = " ".join(m.value for m in app.markdown)
     assert "Take \\~15 g \\~now [2]." in shown  # not shown as crossed-out text
     assert DISCLAIMER in shown
-    assert app.expander[0].label == "[2] WHO guide, page 7"
+    assert "[2] WHO guide, page 7" in [e.label for e in app.expander]
     assert app.text[0].value == SOURCE["text"]
 
 
@@ -180,4 +207,4 @@ def test_example_button_fills_the_box_only(example, box):
     app = open_app()
     press(app, example)
     assert app.text_input(key=box).value == example
-    assert not app.metric and not app.expander  # nothing is sent until the person presses the main button
+    assert not app.metric and "**Sources**" not in [m.value for m in app.markdown]  # nothing is sent until the person presses the main button

@@ -4,13 +4,30 @@ gatherUsageStats = false  # don't send usage data to Streamlit
 [server]
 maxUploadSize = 20  # MB, plenty for one eye photo
 
+[client]
+toolbarMode = "viewer"  # hides Streamlit's own "Deploy" button
+
 # Teal, so that red is only used for warnings. Light and dark mode follow the visitor's device.
 [theme]
 headingFontSizes = ["2.25rem", "1.75rem", "1.25rem"]  # title, tab heading, form section
+headingFontWeights = [800, 700, 700]
+metricValueFontSize = "3rem"
+baseRadius = "large"
+buttonRadius = "full"  # pill-shaped buttons
 paddingTop = "1rem"
 
 [theme.light]
 primaryColor = "#0F766E"
+backgroundColor = "#F3FAF9"
+secondaryBackgroundColor = "#FFFFFF"
+textColor = "#12302D"
+borderColor = "#B9DAD5"
+chartCategoricalColors = ["#0F766E"]
 
 [theme.dark]
 primaryColor = "#0C8A7E"
+backgroundColor = "#0B1517"
+secondaryBackgroundColor = "#14262A"
+textColor = "#E6F2F0"
+borderColor = "#28464A"
+chartCategoricalColors = ["#2DD4BF"]

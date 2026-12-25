@@ -8,6 +8,7 @@ website and the API give the same results. Nothing a person enters is saved.
 """
 
 import json
+from pathlib import Path
 
 import pandas as pd
 import streamlit as st
@@ -21,6 +22,9 @@ from diabetes_care.retina.predict import predict_retina
 from diabetes_care.risk.form import person_from_answers
 from diabetes_care.risk.insights import INSIGHTS_PATH
 from diabetes_care.risk.predict import GENERAL_HEALTH, predict_risk
+
+ABOUT_PATH = Path(__file__).with_name("about.md")
+BANNER_PATH = Path(__file__).with_name("banner.svg")
 
 HEALTH_QUESTIONS = {
     # model feature: the question, worded like the survey the model learned from
@@ -73,7 +77,7 @@ def risk_form() -> dict | None:
     Nothing is filled in beforehand, so a skipped question can't count as an answer.
     """
     with st.form("risk_form"):
-        st.subheader("About you")
+        st.subheader("About you", icon=":material/person:")
         left, right = st.columns(2)
         with left:
             age = st.number_input("Age (years)", 18, 110, value=None, key="age")
@@ -82,14 +86,14 @@ def risk_form() -> dict | None:
             height = st.number_input("Height (cm)", 120, 220, value=None, key="height")
             weight = st.number_input("Weight (kg)", 30, 250, value=None, key="weight")
 
-        st.subheader("Your health")
+        st.subheader("Your health", icon=":material/favorite:")
         health = st.segmented_control("How is your health in general?", list(GENERAL_HEALTH),
                                       format_func=lambda code: GENERAL_HEALTH[code].capitalize(), key="GenHlth")
         sick_days = st.number_input("In the past 30 days, on how many days was your physical health not good?",
                                     0, 30, value=None, key="PhysHlth")
         yes_no = yes_no_questions(HEALTH_QUESTIONS)
 
-        st.subheader("Your habits")
+        st.subheader("Your habits", icon=":material/directions_run:")
         yes_no |= yes_no_questions(HABIT_QUESTIONS)
         pressed = st.form_submit_button("Check my risk", type="primary")
 
@@ -107,7 +111,7 @@ def risk_form() -> dict | None:
 def show_risk_result(result: dict) -> None:
     # "Lower risk" is blue, not green: it must not look like "all clear".
     box = {"Higher risk": st.error, "Lower risk": st.info}.get(result["label"], st.warning)
-    box(result["advice"], title=result["label"])
+    box(result["advice"], title=result["label"], icon=":material/monitor_heart:")
     if result["reasons"]:
         st.markdown(f"**{REASONS_TITLE.get(result['label'], 'What raised your score the most')}**")
         st.markdown("\n".join(f"- {reason}" for reason in result["reasons"]))
@@ -117,8 +121,7 @@ def show_risk_result(result: dict) -> None:
 
 def show_insights() -> None:
     insights = json.loads(INSIGHTS_PATH.read_text())
-    st.subheader("What the survey data shows")
-    st.caption("Share of people with diabetes among 253,680 US adults (CDC survey, 2015).")
+    st.caption("Percentage of people with diabetes among 253,680 US adults (CDC survey, 2015).")
     captions = {
         "General health": "The rate rises from 2.5% in excellent health to 37.9% in poor health.",
         "Age": "The rate rises with age and levels off after 70.",
@@ -128,13 +131,13 @@ def show_insights() -> None:
         with column:
             st.markdown(f"**{name}**")
             table = pd.DataFrame({name: rates.keys(), "% with diabetes": rates.values()})
-            st.bar_chart(table, x=name, y="% with diabetes", sort=False, height=260, alt=captions[name])
+            st.bar_chart(table, x=name, y="% with diabetes", x_label="", y_label="", sort=False, height=260, alt=captions[name])
             st.caption(captions[name])
 
 
 @st.fragment  # using another tab doesn't rerun this one, so its result stays on screen
 def risk_tab() -> None:
-    st.header("Check your diabetes risk")
+    st.header("Check your diabetes risk", icon=":material/monitor_heart:", divider="green")
     st.markdown("For adults who have **not** been told they have diabetes. Your answers are not saved.")
     st.caption("The model learned from a US survey and has not been validated for people in India, who can "
                "develop diabetes at a lower body weight. If you have never had your blood pressure or "
@@ -147,8 +150,8 @@ def risk_tab() -> None:
             show_risk_result(result)
         except CustomException as error:
             show_error(error)
-    st.divider()
-    show_insights()
+    with st.expander("See what the survey data shows"):
+        show_insights()
 
 
 FOOD_EXAMPLES = ["2 chapati, dal, 200 g rice", "2 idli, sambar", "1 plate poha"]
@@ -166,7 +169,7 @@ EYE_BOXES = {
 
 def show_eye_result(result: dict, photo: Image.Image) -> None:
     box, title = EYE_BOXES[result["mode"]]
-    box(result["message"], title=title)
+    box(result["message"], title=title, icon=":material/visibility:")
     if result["mode"] == "not_retina":
         return
 
@@ -187,7 +190,7 @@ def show_eye_result(result: dict, photo: Image.Image) -> None:
 
 @st.fragment
 def eye_tab() -> None:
-    st.header("Screen a retina photo")
+    st.header("Screen a retina photo", icon=":material/visibility:", divider="orange")
     st.markdown("Upload a photo of the back of the eye, taken with a retina (fundus) camera at a clinic. "
                 "A normal phone photo of an eye will not work. Your photo is not saved.")
     st.caption("The model learned from one set of eye hospital photos in India. Photos from other cameras "
@@ -214,7 +217,7 @@ def show_food_result(result: dict) -> None:
     skipped = [item for item in result["items"] if item["status"] != "ok"]
 
     if counted:
-        st.metric("Estimated carbs", f"{result['total_carbs_g']:.0f} g")
+        st.metric("Estimated carbs", f"{result['total_carbs_g']:.0f} g", icon=":material/restaurant:", border=True)
         if skipped:
             st.warning("Some foods below were not counted, so your real total is probably higher.",
                        title="This total is not complete")
@@ -222,10 +225,12 @@ def show_food_result(result: dict) -> None:
             "You typed": [item["text"] for item in counted],
             "Counted as": [item["food"] for item in counted],
             "Carbs (g)": [f"{item['carbs_g']:.0f}" for item in counted],
-            "How": [item["basis"] for item in counted],
         })
         st.table(table.set_index("You typed"), alt="Carbs for each food that was counted")
-        st.caption("Check the \"Counted as\" names and serving sizes. If yours are different, so are your carbs.")
+        with st.expander("See how this was calculated"):
+            st.markdown("\n".join(f"- **{item['food']}**: {item['basis']}" for item in counted))
+        st.caption("Check the \"Counted as\" names, and the serving sizes under \"See how this was calculated\". "
+                   "If yours are different, so are your carbs.")
 
     if skipped:
         st.markdown("**Not counted**")
@@ -239,7 +244,7 @@ def show_food_result(result: dict) -> None:
 
 @st.fragment
 def food_tab() -> None:
-    st.header("Estimate the carbs in a meal")
+    st.header("Estimate the carbs in a meal", icon=":material/restaurant:", divider="yellow")
     st.markdown("Type what you ate, with amounts if you know them. Your meal is not saved.")
     show_examples(FOOD_EXAMPLES, key="meal")
     with st.form("food_form"):
@@ -267,9 +272,9 @@ def show_answer(result: dict) -> None:
         st.caption("Written by an AI model from the guideline passages below. It can leave things out, "
                    "so open the passages to check. The numbers in [ ] show which passage was used.")
     elif mode == "emergency":
-        st.error(answer, title="Get help now")
+        st.error(answer, title="Get help now", icon=":material/emergency:")
     elif mode == "ask_doctor":
-        st.warning(answer, title="Please ask your doctor")
+        st.warning(answer, title="Please ask your doctor", icon=":material/stethoscope:")
     else:  # "dont_know" or "sources_only"
         st.info(answer)
 
@@ -285,7 +290,7 @@ def show_answer(result: dict) -> None:
 
 @st.fragment
 def chat_tab() -> None:
-    st.header("Ask the diabetes guidelines")
+    st.header("Ask the diabetes guidelines", icon=":material/forum:", divider="violet")
     st.markdown("Answers come only from WHO and Indian (ICMR and NIN) guideline documents. "
                 "If they don't cover your question, it says so.")
     st.caption("Each question is answered on its own, so write it in full. This website doesn't save it, but it is "
@@ -310,13 +315,15 @@ def chat_tab() -> None:
 
 
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
-st.title("Diabetes Care Assistant", icon=":material/health_and_safety:")
+st.image(str(BANNER_PATH), width="stretch", alt="Four pictures: a drop of blood, an eye, a plate of food and a chat")
+st.title("Diabetes Care Assistant")
 st.markdown("Check your diabetes risk, screen a retina photo, estimate the carbs in an Indian meal, "
             "or ask the diabetes guidelines.")
 st.markdown("**A student project that supports decisions. It never replaces a doctor.**")
 
-risk, eyes, food, chat = st.tabs([":material/monitor_heart: Risk", ":material/visibility: Eyes",
-                                  ":material/restaurant: Food", ":material/forum: Ask"])
+risk, eyes, food, chat, about = st.tabs([":material/monitor_heart: Risk", ":material/visibility: Eyes",
+                                  ":material/restaurant: Food", ":material/forum: Ask",
+                                  ":material/info: About"])
 with risk:
     risk_tab()
 with eyes:
@@ -325,3 +332,6 @@ with food:
     food_tab()
 with chat:
     chat_tab()
+with about:
+    st.header("About this project", icon=":material/info:", divider="blue")
+    st.markdown(ABOUT_PATH.read_text(encoding="utf-8"))
