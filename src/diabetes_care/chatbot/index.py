@@ -34,7 +34,11 @@ CHUNKS_PATH = CHATBOT_INDEX_DIR / "chunks.json"
 def get_embedder():
     """Load the embedding model once (downloaded from Hugging Face the first time)."""
     from sentence_transformers import SentenceTransformer  # slow import, so only when needed
-    return SentenceTransformer(EMBED_MODEL, device="cpu")
+    try:
+        # The saved copy first: checking online for updates made the first question over a minute slower.
+        return SentenceTransformer(EMBED_MODEL, device="cpu", local_files_only=True)
+    except OSError:  # not downloaded yet
+        return SentenceTransformer(EMBED_MODEL, device="cpu")
 
 
 def embed_passages(texts: list[str]) -> np.ndarray:

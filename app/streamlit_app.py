@@ -13,6 +13,7 @@ import pandas as pd
 import streamlit as st
 from PIL import Image
 
+from diabetes_care.chatbot.answer import answer_question
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
 from diabetes_care.nutrition.estimate import estimate_carbs
@@ -228,6 +229,55 @@ def food_tab() -> None:
         st.error("Something went wrong, so there is no estimate. Please try again.")
 
 
+def show_answer(result: dict) -> None:
+    mode, answer = result["mode"], result["answer"]
+    if mode == "answer":
+        # "~" and "$" have a special meaning in Streamlit text ("~5~" is crossed out), so switch it off.
+        st.markdown(answer.replace("~", "\\~").replace("$", "\\$"))
+        st.caption("Written by an AI model from the guideline passages below. It can leave things out, "
+                   "so open the passages to check. The numbers in [ ] show which passage was used.")
+    elif mode == "emergency":
+        st.error(answer, title="Get help now")
+    elif mode == "ask_doctor":
+        st.warning(answer, title="Please ask your doctor")
+    else:  # "dont_know" or "sources_only"
+        st.info(answer)
+
+    if result["sources"]:
+        st.markdown("**Sources**")
+    for source in result["sources"]:
+        number = f"[{source['number']}] " if "number" in source else ""
+        with st.expander(f"{number}{source['title']}, page {source['page']}"):
+            st.text(source["text"])  # plain text, exactly as in the guideline
+
+    st.markdown(f"**{result['disclaimer']}**")
+
+
+@st.fragment
+def chat_tab() -> None:
+    st.header("Ask the diabetes guidelines")
+    st.markdown("Answers come only from WHO and Indian (ICMR and NIN) guideline documents. "
+                "If they don't cover your question, it says so.")
+    st.caption("Each question is answered on its own, so write it in full. This website doesn't save it, but it is "
+               "sent to an AI service (Groq) to write the answer. Don't include names or private details.")
+    with st.form("chat_form"):
+        question = st.text_input("Your question", max_chars=300, key="question",
+                                 placeholder="What are the symptoms of diabetes?")
+        pressed = st.form_submit_button("Ask", type="primary")
+    if not pressed:
+        return
+    if not question.strip():
+        st.warning("Please type a question first.")
+        return
+    try:
+        with st.spinner("Searching the guidelines... The first question can take a minute."):
+            result = answer_question(question)
+        show_answer(result)
+    except CustomException as error:
+        logging.error(str(error))
+        st.error("Something went wrong, so there is no answer. Please try again. In an emergency, call 108.")
+
+
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
 st.title("Diabetes Care Assistant")
 st.markdown("A student project that supports decisions. It never replaces a doctor.")
@@ -240,4 +290,4 @@ with eyes:
 with food:
     food_tab()
 with chat:
-    st.info("This part is being built.")
+    chat_tab()

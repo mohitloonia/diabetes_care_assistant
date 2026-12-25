@@ -7,6 +7,7 @@ import pytest
 from PIL import Image
 from streamlit.testing.v1 import AppTest
 
+from diabetes_care.chatbot.answer import MESSAGES, reply
 from diabetes_care.config import DISCLAIMER, PROJECT_ROOT
 from diabetes_care.exception import CustomException
 from diabetes_care.nutrition.data import INDB_PATH
@@ -122,3 +123,48 @@ def test_food_tab_total_and_uncounted_foods(meal, total, complete):
     shown = " ".join(m.value for m in app.markdown)
     assert ("Not counted" in shown) == (not complete)
     assert DISCLAIMER in shown
+
+
+def ask(question: str) -> AppTest:
+    app = open_app()
+    app.text_input(key="question").set_value(question)
+    app.button[2].click().run()
+    assert not app.exception
+    return app
+
+
+SOURCE = {"title": "WHO guide", "page": 7, "text": "Take ~15 g of sugar * now", "score": 0.8}
+
+
+@pytest.mark.parametrize("mode, box", [
+    ("emergency", "error"), ("ask_doctor", "warning"), ("dont_know", "info"), ("sources_only", "info")])
+def test_chat_tab_shows_each_safe_reply(monkeypatch, mode, box):
+    sources = [SOURCE] if mode == "sources_only" else []
+    monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question",
+                        lambda question: reply(mode, MESSAGES[mode], sources))
+    app = ask("a question")
+    assert MESSAGES[mode] in [b.value for b in getattr(app, box)]
+    assert DISCLAIMER in " ".join(m.value for m in app.markdown)
+    assert [t.value for t in app.text] == [s["text"] for s in sources]
+
+
+def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
+    monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question",
+                        lambda question: reply("answer", "Take ~15 g ~now [2].", [{**SOURCE, "number": 2}]))
+    app = ask("a question")
+    shown = " ".join(m.value for m in app.markdown)
+    assert "Take \\~15 g \\~now [2]." in shown  # not shown as crossed-out text
+    assert DISCLAIMER in shown
+    assert app.expander[0].label == "[2] WHO guide, page 7"
+    assert app.text[0].value == SOURCE["text"]
+
+
+def test_chat_tab_empty_question_and_failure(monkeypatch):
+    assert "type a question" in ask("  ").warning[0].value
+
+    def broken(question):
+        raise CustomException("secret detail")
+
+    monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question", broken)
+    message = ask("a question").error[0].value
+    assert "108" in message and "secret detail" not in message

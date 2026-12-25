@@ -10,7 +10,8 @@ import numpy as np
 import pytest
 
 from diabetes_care.chatbot import llm as llm_module
-from diabetes_care.chatbot.answer import LOW_SUGAR_NOTE, MESSAGES, MIN_SCORE, answer_question, safety_check, unsupported_numbers
+from diabetes_care.chatbot.answer import (LOW_SUGAR_NOTE, MESSAGES, MIN_SCORE, TEASPOON_NOTE, answer_question,
+                                           safety_check, unsupported_numbers)
 from diabetes_care.chatbot.chunking import split_words
 from diabetes_care.chatbot.documents import GUIDELINES_BY_KEY, clean_text, read_pages
 from diabetes_care.config import GUIDELINES_DIR
@@ -162,10 +163,12 @@ def test_unsupported_numbers_finds_made_up_numbers():
     ("What to do in hypoglycaemia?", True),
     ("How much sugar is allowed per day?", False),
 ])
-def test_low_sugar_answers_always_say_when_to_call_108(question, has_note):
-    result = answer_question(question, retriever=GOOD, llm=lambda q, p: "See page 19 [1].")
-    assert result["mode"] == "answer"
+@pytest.mark.parametrize("llm_text, mode", [("See page 19 [1].", "answer"), (None, "sources_only")])
+def test_low_sugar_replies_always_have_both_notes(question, has_note, llm_text, mode):
+    result = answer_question(question, retriever=GOOD, llm=lambda q, p: llm_text)
+    assert result["mode"] == mode
     assert (LOW_SUGAR_NOTE in result["answer"]) == has_note
+    assert (TEASPOON_NOTE in result["answer"]) == has_note
 
 
 def test_fact_check_drops_unsupported_sentences():

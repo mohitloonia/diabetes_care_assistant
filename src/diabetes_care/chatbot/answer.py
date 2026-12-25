@@ -48,12 +48,16 @@ EMERGENCY_PATTERN = re.compile(
     r"seizure|fits|very low sugar|sugar is very low|sugar (?:is )?(?:below|under) \d+|"
     r"suicid\w*|kill myself)\b", re.IGNORECASE)
 
-# Added by the code, not the LLM, to every written answer about low sugar: the guidelines describe
+# Added by the code, not the LLM, to low-sugar replies that show guideline text: the guidelines describe
 # what health workers do for an unconscious person, but someone at home needs to call for help.
 LOW_SUGAR_PATTERN = re.compile(r"hypoglyc|low (?:blood )?(?:sugar|glucose)|(?:sugar|glucose) (?:is |gets |goes )?(?:low|drops?)",
                                re.IGNORECASE)
 LOW_SUGAR_NOTE = ("If someone is unconscious or can't swallow, don't give them food or drink. "
                   "Call 108 immediately.")
+# WHO HEARTS-D page 19 says 15-20 g of glucose, "e.g. 1-2 teaspoons of sugar", but that is only
+# about 4-10 g. This line isn't from the guidelines, so it says it comes from the app.
+TEASPOON_NOTE = ("Note from this app: a level teaspoon of sugar is about 4–5 g, "
+                 "so 15 g is about 3–4 teaspoons.")
 
 # Hospital-only treatment. The prompt forbids it, but the LLM still gave it in tests, so the
 # code removes every sentence that mentions it.
@@ -112,6 +116,19 @@ def reply(mode: str, answer: str, sources: list[dict] | None = None) -> dict:
     return {"mode": mode, "answer": answer, "sources": sources or [], "disclaimer": DISCLAIMER}
 
 
+def add_low_sugar_notes(question: str, text: str) -> str:
+    """Add the 108 and teaspoon notes if the question is about low sugar."""
+    if not LOW_SUGAR_PATTERN.search(question):
+        return text
+    return f"{text}\n\n{LOW_SUGAR_NOTE}\n\n{TEASPOON_NOTE}"
+
+
+def sources_only(question: str, passages: list[dict]) -> dict:
+    """Show the closest passages instead of a written answer."""
+    text = add_low_sugar_notes(question, MESSAGES["sources_only"])
+    return reply("sources_only", text, source_list(passages[:SOURCES_SHOWN]))
+
+
 def answer_question(question: str, retriever=None, llm=generate) -> dict:
     """Answer from the guidelines, or say why not.
 
@@ -135,27 +152,25 @@ def answer_question(question: str, retriever=None, llm=generate) -> dict:
 
         text = llm(question, passages)
         if text is None:  # no LLM available: show the closest passages
-            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
+            return sources_only(question, passages)
         if NOT_FOUND in text:
             return reply("dont_know", MESSAGES["dont_know"])
         if not text:  # no sentence passed the fact-check
-            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
+            return sources_only(question, passages)
         text = remove_hospital_steps(text)
         if not text:  # the whole answer was hospital treatment: this person needs help, not steps
             return reply("emergency", MESSAGES["emergency"])
         if not CITATION_PATTERN.search(text):  # an answer that cites nothing can't be trusted
             logging.warning(f"LLM answer without citations, showing sources instead")
-            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
+            return sources_only(question, passages)
 
         # Show only the passages the answer actually cites, keeping their [n] numbers meaningful.
         cited = sorted({int(n) for n in re.findall(r"\[(\d+)\]", text) if 0 < int(n) <= len(passages)})
         missing = unsupported_numbers(text, [passages[n - 1] for n in cited])
         if missing:  # a number the cited passages don't contain: don't show the answer
             logging.warning(f"Numbers {missing} not in the cited passages, showing sources instead")
-            return reply("sources_only", MESSAGES["sources_only"], source_list(passages[:SOURCES_SHOWN]))
+            return sources_only(question, passages)
         sources = [{**source_list([passages[n - 1]])[0], "number": n} for n in cited]
-        if LOW_SUGAR_PATTERN.search(question):
-            text = f"{text}\n\n{LOW_SUGAR_NOTE}"
-        return reply("answer", text, sources)
+        return reply("answer", add_low_sugar_notes(question, text), sources)
     except Exception as e:
         raise CustomException(e, sys) from e

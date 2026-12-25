@@ -57,11 +57,11 @@ Streamlit and FastAPI both call the functions in `src/`; Streamlit doesn't depen
 - [x] Eye model: reject pictures that aren't retina photos (it told a blank page to see a doctor)
 - [x] Risk model: retrain with 13 questions (dropped 8 that were US-specific or misleading)
 - [x] Keep people's questions and answers out of the log files
-- [ ] Streamlit app with 4 tabs in `app/streamlit_app.py`
+- [x] Streamlit app with 4 tabs in `app/streamlit_app.py`
   - [x] Risk check + Insights
   - [x] Eye screening
   - [x] Food log
-  - [ ] Ask the guidelines
+  - [x] Ask the guidelines
 - [ ] FastAPI endpoints in `api/main.py`
 - [ ] Disclaimer on every result
 
