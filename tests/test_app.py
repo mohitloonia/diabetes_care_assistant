@@ -19,7 +19,7 @@ from diabetes_care.risk.form import age_group, bmi_from, person_from_answers
 from diabetes_care.risk.insights import diabetes_rate
 from diabetes_care.risk.train import METRICS_PATH as RISK_METRICS_PATH, MODEL_PATH
 
-NUMBERS = {"age": 67, "height": 165, "weight": 98, "PhysHlth": 15}
+NUMBERS = {"age": 67, "height_cm": 165, "weight_kg": 98, "PhysHlth": 15}
 CHOICES = {"Sex": 1, "GenHlth": 4, "HighBP": 1, "HighChol": 1, "Stroke": 0, "HeartDiseaseorAttack": 1,
            "PhysActivity": 0, "Fruits": 0, "Veggies": 1, "DiffWalk": 1}
 
@@ -67,25 +67,74 @@ def test_home_buttons_open_the_right_page(button, name):
     assert app.session_state["page"].endswith(name)
 
 
-def test_unanswered_questions_give_no_result():
+def answer_step(app: AppTest) -> None:
+    """Fill in the questions of the step on the page, for a person at higher risk."""
+    risk = tab(app, "Risk")
+    for box in risk.number_input:
+        box.set_value(NUMBERS[box.key])
+    for choice in risk.segmented_control:
+        choice.set_value(CHOICES[choice.key])
+
+
+def step_shown(app: AppTest) -> str:
+    return tab(app, "Risk").subheader[0].value
+
+
+def test_each_step_needs_every_answer():
     app = open_app()
-    press(app, "Check my risk")
-    assert "14" in tab(app, "Risk").warning[0].value  # 13 features, but BMI needs two answers
-    assert not tab(app, "Risk").error
+    for title, questions in [("About you", 4), ("Your health", 7), ("Your habits", 3)]:  # 14 in total
+        button = "Check my risk" if title == "Your habits" else "Next"
+        press(app, button)
+        assert step_shown(app) == title  # still on the same step
+        assert f"Still empty: {questions}." in tab(app, "Risk").warning[0].value
+        if button == "Next":
+            answer_step(app)
+            press(app, button)
+            assert not app.exception and not tab(app, "Risk").warning
+    assert "risk_result" not in app.session_state
+
+
+def test_back_keeps_the_answers():
+    app = open_app()
+    answer_step(app)
+    press(app, "Next")
+    app.number_input(key="PhysHlth").set_value(0)  # half a step, and 0 must not be read as "empty"
+    press(app, "Back")
+    assert app.number_input(key="age").value == 67 and app.segmented_control(key="Sex").value == 1
+    app.segmented_control(key="Sex").set_value(0)  # Female has the code 0
+    press(app, "Next")
+    assert app.number_input(key="PhysHlth").value == 0
+    press(app, "Back")
+    assert app.segmented_control(key="Sex").value == 0
 
 
 @pytest.mark.skipif(not MODEL_PATH.exists(), reason="model not trained yet")
 def test_risk_check_shows_result_reasons_and_disclaimer():
     app = open_app()
-    for key, value in NUMBERS.items():
-        app.number_input(key=key).set_value(value)
-    for key, value in CHOICES.items():
-        app.segmented_control(key=key).set_value(value)
-    press(app, "Check my risk")
+    for button in ("Next", "Next", "Check my risk"):
+        answer_step(app)
+        press(app, button)
     assert not app.exception
+    assert app.session_state["risk_answers"] == NUMBERS | CHOICES  # nothing lost between the steps
     assert "doctor" in tab(app, "Risk").error[0].value  # this person is at higher risk
     shown = " ".join(m.value for m in tab(app, "Risk").markdown)
     assert DISCLAIMER in shown and "BMI: 36" in shown
+
+    press(app, "Add a meal")  # opens another page: the result stays
+    assert tab(app, "Risk").error
+    press(app, "Back")  # the answers can change now, so the old result must go
+    assert not tab(app, "Risk").error
+
+
+@pytest.mark.skipif(not MODEL_PATH.exists(), reason="model not trained yet")
+def test_start_again_forgets_the_answers():
+    app = open_app()
+    for button in ("Next", "Next", "Check my risk"):
+        answer_step(app)
+        press(app, button)
+    press(app, "Start again")
+    assert step_shown(app) == "About you" and not tab(app, "Risk").error
+    assert app.number_input(key="age").value is None
 
 
 def png(colour="white") -> bytes:

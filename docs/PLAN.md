@@ -64,7 +64,7 @@ Streamlit only, no separate API: the app calls the functions in `src/` directly.
   - [x] Ask the guidelines
 - [ ] New look, one part at a time
   - [x] Part 1: Home page with cards, ring chart on Food
-  - [ ] Part 2: risk questions in 3 steps
+  - [x] Part 2: risk questions in 3 steps
   - [ ] Part 3: chat bubbles on Ask, Photo / Heatmap switch on Eyes
 - [ ] Disclaimer on every result
 

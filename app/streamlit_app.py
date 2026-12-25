@@ -39,7 +39,7 @@ PAGES = {  # name: the text on its tab
     "about": ":material/info: About",
 }
 HOME_CARDS = {  # page: (title, what it does, button text)
-    "risk": ("Risk check", "Answer 14 short questions and see what affects your score the most.", "Check your risk"),
+    "risk": ("Risk check", "Answer 14 questions in 3 short steps and see what affects your score the most.", "Check your risk"),
     "eyes": ("Eye screening", "Upload a clinic's retina photo to look for signs of diabetic eye disease.",
              "Upload a photo"),
     "food": ("Food log", "Type an Indian meal and see which food has the most carbs.", "Add a meal"),
@@ -60,6 +60,11 @@ HABIT_QUESTIONS = {
     "Fruits": "Do you eat fruit at least once a day?",
     "Veggies": "Do you eat vegetables at least once a day?",
 }
+RISK_STEPS = [  # (title, icon, the questions in this step)
+    ("About you", ":material/person:", ["age", "height_cm", "weight_kg", "Sex"]),
+    ("Your health", ":material/favorite:", ["GenHlth", "PhysHlth", *HEALTH_QUESTIONS]),
+    ("Your habits", ":material/directions_run:", list(HABIT_QUESTIONS)),
+]
 REASONS_TITLE = {
     "Higher risk": "What raised your score the most",
     "Lower risk": "What lowered your score the most",
@@ -108,53 +113,81 @@ def show_examples(examples: list[str], key: str) -> None:
             st.button(example, key=f"{key}_{example}", on_click=st.session_state.update, args=({key: example},))
 
 
-def yes_no_questions(questions: dict[str, str]) -> dict:
-    """Yes/No questions, two per row. Returns {model feature: 1, 0 or None if not answered}."""
-    answers = {}
+def yes_no_questions(questions: dict[str, str], saved: dict) -> None:
+    """Yes/No questions, two per row. The answer is 1, 0 or None if not answered."""
     features = list(questions)
     for start in range(0, len(features), 2):
         for column, feature in zip(st.columns(2), features[start:start + 2]):
-            answers[feature] = column.segmented_control(questions[feature], [1, 0], key=feature,
-                                                        format_func=lambda code: "Yes" if code else "No")
-    return answers
+            column.segmented_control(questions[feature], [1, 0], default=saved.get(feature), key=feature,
+                                     format_func=lambda code: "Yes" if code else "No")
+
+
+def draw_risk_questions(step: int, saved: dict) -> None:
+    """The questions of one step. `saved` fills in earlier answers when someone comes back to a step."""
+    if step == 0:
+        left, right = st.columns(2)
+        left.number_input("Age (years)", 18, 110, value=saved.get("age"), key="age")
+        left.segmented_control("Sex", [0, 1], default=saved.get("Sex"), key="Sex",
+                               format_func=["Female", "Male"].__getitem__)
+        right.number_input("Height (cm)", 120, 220, value=saved.get("height_cm"), key="height_cm")
+        right.number_input("Weight (kg)", 30, 250, value=saved.get("weight_kg"), key="weight_kg")
+    elif step == 1:
+        st.segmented_control("How is your health in general?", list(GENERAL_HEALTH), default=saved.get("GenHlth"),
+                             format_func=lambda code: GENERAL_HEALTH[code].capitalize(), key="GenHlth")
+        st.number_input("In the past 30 days, on how many days was your physical health not good?",
+                        0, 30, value=saved.get("PhysHlth"), key="PhysHlth")
+        yes_no_questions(HEALTH_QUESTIONS, saved)
+    else:
+        yes_no_questions(HABIT_QUESTIONS, saved)
+
+
+def leave_risk_step(change: int) -> None:
+    """Runs when Next (+1), Back (-1) or Check my risk (0) is pressed, before the page is drawn again.
+
+    Streamlit forgets the answers of a step that is no longer on the page, so they are copied
+    to "risk_answers" first. Next only works when every question in the step has an answer.
+    """
+    state = st.session_state
+    answers = {key: state[key] for key in RISK_STEPS[state["risk_step"]][2]}
+    state["risk_answers"] = state["risk_answers"] | answers
+    state["risk_missing"] = 0 if change < 0 else sum(value is None for value in answers.values())
+    state.pop("risk_result", None)  # the answers may have changed: the old result no longer applies
+    if not state["risk_missing"]:
+        state["risk_step"] += change
+
+
+def restart_risk() -> None:
+    """Forget all the answers and go back to the first step."""
+    st.session_state.update(risk_step=0, risk_answers={}, risk_missing=0)
+    st.session_state.pop("risk_result", None)
 
 
 def risk_form() -> dict | None:
-    """The 13 questions. Returns the answers when the button is pressed, else None.
+    """The 14 questions in 3 steps. Returns the answers when "Check my risk" is pressed, else None.
 
     Nothing is filled in beforehand, so a skipped question can't count as an answer.
     """
-    with st.form("risk_form"):
-        st.subheader("About you", icon=":material/person:")
-        left, right = st.columns(2)
-        with left:
-            age = st.number_input("Age (years)", 18, 110, value=None, key="age")
-            sex = st.segmented_control("Sex", [0, 1], format_func=["Female", "Male"].__getitem__, key="Sex")
-        with right:
-            height = st.number_input("Height (cm)", 120, 220, value=None, key="height")
-            weight = st.number_input("Weight (kg)", 30, 250, value=None, key="weight")
+    if "risk_step" not in st.session_state:
+        restart_risk()
+    step = st.session_state["risk_step"]
+    title, icon, _ = RISK_STEPS[step]
+    last = step == len(RISK_STEPS) - 1
 
-        st.subheader("Your health", icon=":material/favorite:")
-        health = st.segmented_control("How is your health in general?", list(GENERAL_HEALTH),
-                                      format_func=lambda code: GENERAL_HEALTH[code].capitalize(), key="GenHlth")
-        sick_days = st.number_input("In the past 30 days, on how many days was your physical health not good?",
-                                    0, 30, value=None, key="PhysHlth")
-        yes_no = yes_no_questions(HEALTH_QUESTIONS)
+    st.progress((step + 1) / len(RISK_STEPS), text=f"Step {step + 1} of {len(RISK_STEPS)}")
+    with st.form(f"risk_form_{step}"):
+        st.subheader(title, icon=icon)
+        draw_risk_questions(step, st.session_state["risk_answers"])
+        with st.container(horizontal=True):
+            # The main button comes first, because pressing Enter in a form presses its first button.
+            pressed = st.form_submit_button("Check my risk" if last else "Next", type="primary",
+                                            on_click=leave_risk_step, args=(0 if last else 1,))
+            if step > 0:
+                st.form_submit_button("Back", on_click=leave_risk_step, args=(-1,))
 
-        st.subheader("Your habits", icon=":material/directions_run:")
-        yes_no |= yes_no_questions(HABIT_QUESTIONS)
-        pressed = st.form_submit_button("Check my risk", type="primary")
-
-    if not pressed:
+    if st.session_state["risk_missing"]:
+        st.warning(f"Please answer every question. Still empty: {st.session_state['risk_missing']}.")
         return None
-    st.session_state.pop("risk_result", None)  # new answers: the old result no longer applies
-    answers = {"age": age, "height_cm": height, "weight_kg": weight, "Sex": sex, "GenHlth": health,
-               "PhysHlth": sick_days, **yes_no}
-    missing = sum(value is None for value in answers.values())
-    if missing:
-        st.warning(f"Please answer every question. Still empty: {missing}.")
-        return None
-    return answers
+    return st.session_state["risk_answers"] if last and pressed else None
 
 
 def show_risk_result(result: dict) -> None:
@@ -200,6 +233,7 @@ def risk_tab() -> None:
             show_error(error)
     if "risk_result" in st.session_state:
         show_risk_result(st.session_state["risk_result"])
+        st.button("Start again", icon=":material/restart_alt:", on_click=restart_risk)
     with st.expander("See what the survey data shows"):
         show_insights()
 
