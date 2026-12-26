@@ -70,8 +70,9 @@ GUIDELINES = [
         title="ICMR Standard Treatment Workflow: Diabetes Mellitus Type 2",
         url="https://www.icmr.gov.in/icmrobject/uploads/STWs/1726567245_diabetes_mellitus_type_2.pdf",
         filename="ICMR_STW_T2DM.pdf",
-        licence="Copyright Dept. of Health Research, Govt. of India; no reuse terms stated",
-        deployable=False,
+        licence=("Copyright Dept. of Health Research, Govt. of India; ICMR's website policy "
+                 "(icmr.gov.in/copyright-policy) allows free reuse with credit"),
+        deployable=True,
         boxes=ICMR_STW_BOXES,
     ),
     Guideline(

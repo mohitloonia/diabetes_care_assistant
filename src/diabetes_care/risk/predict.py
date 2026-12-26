@@ -10,11 +10,12 @@ score from 0 to 1, not a calibrated "% chance of having diabetes".
 
 import sys
 from functools import lru_cache
+from pathlib import Path
 
 import joblib
 import pandas as pd
 
-from diabetes_care.config import DISCLAIMER
+from diabetes_care.config import DISCLAIMER, HF_RISK_REPO
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
 from diabetes_care.risk.data import FEATURES
@@ -50,14 +51,25 @@ AGE_GROUPS = {1: "18-24", 2: "25-29", 3: "30-34", 4: "35-39", 5: "40-44", 6: "45
 GENERAL_HEALTH = {1: "excellent", 2: "very good", 3: "good", 4: "fair", 5: "poor"}
 
 
+def model_file() -> Path:
+    """The local model file if it exists (after training), else download it from Hugging Face Hub."""
+    if MODEL_PATH.exists():
+        return MODEL_PATH
+    if not HF_RISK_REPO:
+        raise FileNotFoundError("No risk model: run diabetes_care.risk.train, or set HF_RISK_REPO in .env")
+    from huggingface_hub import hf_hub_download  # only needed when downloading
+    return Path(hf_hub_download(HF_RISK_REPO, MODEL_PATH.name))
+
+
 @lru_cache(maxsize=1)
 def load_model():
     """Load the saved model and build the SHAP explainer once, then reuse them."""
     import shap  # slow import, so only when a prediction is actually needed
 
-    saved = joblib.load(MODEL_PATH)
+    path = model_file()
+    saved = joblib.load(path)  # joblib files can run code: only load ones we made ourselves
     saved["explainer"] = shap.TreeExplainer(saved["model"])
-    logging.info(f"Loaded risk model from {MODEL_PATH}")
+    logging.info(f"Loaded risk model from {path}")
     return saved
 
 

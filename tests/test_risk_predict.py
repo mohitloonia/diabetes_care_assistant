@@ -1,10 +1,12 @@
 """Tests for the risk model's threshold, labels, input checks and prediction."""
 
+import huggingface_hub
 import numpy as np
 import pytest
 
 from diabetes_care.config import DISCLAIMER
 from diabetes_care.exception import CustomException
+from diabetes_care.risk import predict
 from diabetes_care.risk.data import FEATURES
 from diabetes_care.risk.predict import (
     ADVICE,
@@ -29,6 +31,23 @@ def test_choose_threshold_reaches_target_recall():
     caught = (scores[y == 1] >= threshold).mean()
     assert caught >= 0.75
     assert threshold == 0.5  # the highest threshold that still catches 3 of 4
+
+
+def test_model_file_uses_the_laptop_copy_first_then_the_hub(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download", lambda repo, name: asked.append((repo, name)) or "from_hub")
+    monkeypatch.setattr(predict, "HF_RISK_REPO", "me/risk")
+    local = tmp_path / "risk_model.joblib"
+    monkeypatch.setattr(predict, "MODEL_PATH", local)
+    assert str(predict.model_file()) == "from_hub" and asked == [("me/risk", "risk_model.joblib")]
+
+    local.write_text("model")
+    assert predict.model_file() == local and len(asked) == 1  # nothing downloaded
+
+    local.unlink()
+    monkeypatch.setattr(predict, "HF_RISK_REPO", "")
+    with pytest.raises(FileNotFoundError, match="HF_RISK_REPO"):
+        predict.model_file()
 
 
 def test_risk_label():

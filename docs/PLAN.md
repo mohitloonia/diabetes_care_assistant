@@ -26,7 +26,7 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] "Uncertain, needs expert review" for low-confidence results
 - [x] SHAP explanation for each prediction
 - [x] `predict_risk()` + test
-- [ ] Upload trained model to Hugging Face Hub (with the app step)
+- [x] Upload trained model to Hugging Face Hub (private repo `mohitloonia/diabetes-risk`; download tested, same results)
 
 ## 4. Food log (NLP)
 - [x] Find and clean an Indian food nutrition dataset (INDB; validated, fried-food weights flagged)
@@ -40,7 +40,8 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Retrieve + answer with an LLM, citing the source (Groq default, Claude optional, sources-only fallback)
 - [x] Check real Groq answers by hand against the PDFs (6 rounds; found wrong conclusions, so every answer now gets a second fact-check call)
 - [x] Say "I don't know" when the documents don't cover it + test
-- [ ] Before deploying: confirm NIN/ICMR permissions, or deploy with WHO only
+- [x] Decide which documents go online: WHO + ICMR (reuse allowed with credit); NIN stays on the laptop
+- [ ] Add NIN online if they give written permission
 
 ## 6. Eye screening (DL, on Kaggle)
 - [x] Kaggle account, notebook that clones this repo

@@ -42,5 +42,6 @@ LLM_PROVIDER = os.getenv("LLM_PROVIDER", "groq").lower()
 GROQ_MODEL = "openai/gpt-oss-120b"
 CLAUDE_MODEL = "claude-haiku-5-5"
 
-# Retina model on Hugging Face Hub: "username/repo-name", set in .env after uploading (step 6).
+# Trained models on Hugging Face Hub: "username/repo-name", set in .env after uploading.
+HF_RISK_REPO = os.getenv("HF_RISK_REPO", "")
 HF_RETINA_REPO = os.getenv("HF_RETINA_REPO", "")
