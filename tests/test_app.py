@@ -161,6 +161,7 @@ def test_eye_tab_explains_the_possible_results_before_an_upload():
 def test_eye_tab_rejects_other_pictures_and_broken_files():
     wrong = upload_photo(png())
     assert "doesn't look like a retina photo" in tab(wrong, "Eyes").warning[0].value
+    assert DISCLAIMER in " ".join(m.value for m in tab(wrong, "Eyes").markdown)
     broken = upload_photo(b"this is not a picture")
     assert "could not be opened" in tab(broken, "Eyes").error[0].value
 

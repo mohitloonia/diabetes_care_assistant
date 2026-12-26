@@ -66,7 +66,7 @@ Streamlit only, no separate API: the app calls the functions in `src/` directly.
   - [x] Part 1: Home page with cards, ring chart on Food
   - [x] Part 2: risk questions in 3 steps
   - [x] Part 3: chat bubbles on Ask, Photo / Heatmap switch on Eyes
-- [ ] Disclaimer on every result
+- [x] Disclaimer on every result
 
 ## Optional extra (after step 7)
 - [ ] Let the chatbot call the food log as a tool, for questions like "Is my lunch of 2 chapati and dal okay?"

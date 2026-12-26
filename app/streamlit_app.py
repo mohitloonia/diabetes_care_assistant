@@ -279,7 +279,8 @@ def show_eye_result(result: dict, photo: Image.Image) -> None:
     st.subheader("Your result")
     box, title, icon = EYE_BOXES[result["mode"]]
     box(result["message"], title=title, icon=icon)
-    if result["mode"] == "not_retina":
+    if result["mode"] == "not_retina":  # not checked, so there is no picture or score to explain
+        st.markdown(f"**{result['disclaimer']}**")
         return
 
     if result["heatmap"] is not None:
