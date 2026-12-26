@@ -7,6 +7,7 @@ Paper: Vijayakumar et al., Current Developments in Nutrition, 2024.
 """
 
 import re
+import shutil
 import sys
 import urllib.request
 
@@ -36,7 +37,11 @@ def download_indb(path=INDB_PATH) -> None:
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         logging.info("Downloading INDB from GitHub...")
-        urllib.request.urlretrieve(INDB_URL, path)
+        partial = path.with_suffix(".part")  # renamed only when complete, so a broken download is never used
+        # Give up after 30 seconds without any data, so nobody waits forever on a bad connection.
+        with urllib.request.urlopen(INDB_URL, timeout=30) as response, open(partial, "wb") as file:
+            shutil.copyfileobj(response, file)
+        partial.replace(path)
         logging.info(f"Saved INDB to {path}")
     except Exception as e:
         raise CustomException(e, sys) from e
@@ -91,6 +96,7 @@ def make_aliases(food_name: str) -> list:
 def load_food_table(path=INDB_PATH) -> pd.DataFrame:
     """INDB reduced to what the food log needs, one row per recipe."""
     try:
+        download_indb(path)  # only if it isn't on this computer yet
         cols = ["food_code", "food_name", "carb_g", "energy_kcal",
                 "servings_unit", "unit_serving_carb_g"]
         df = pd.read_excel(path, usecols=cols)

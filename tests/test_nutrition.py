@@ -3,11 +3,15 @@
 Most tests use a tiny made-up food table, so they run without the INDB file.
 """
 
+import io
+
 import pandas as pd
 import pytest
 
 from diabetes_care.config import DISCLAIMER
+from diabetes_care.exception import CustomException
 from diabetes_care.nutrition import estimate as estimate_module
+from diabetes_care.nutrition import data
 from diabetes_care.nutrition.data import INDB_PATH, make_aliases
 from diabetes_care.nutrition.estimate import estimate_carbs
 from diabetes_care.nutrition.matcher import FoodMatcher
@@ -145,3 +149,23 @@ def test_real_indb_meal():
     assert result["all_items_counted"]
     assert 60 < result["total_carbs_g"] < 110
     assert result["disclaimer"] == DISCLAIMER
+
+
+def test_food_data_is_downloaded_once_and_never_half_saved(tmp_path, monkeypatch):
+    path = tmp_path / "indb" / "INDB.xlsx"
+
+    class BrokenDownload(io.BytesIO):
+        def read(self, size=-1):
+            raise OSError("connection lost")
+
+    monkeypatch.setattr(data.urllib.request, "urlopen", lambda url, timeout: BrokenDownload())
+    with pytest.raises(CustomException):
+        data.download_indb(path)
+    assert not path.exists()  # so the next try downloads it again
+
+    calls = []
+    monkeypatch.setattr(data.urllib.request, "urlopen",
+                        lambda url, timeout: calls.append(url) or io.BytesIO(b"the whole file"))
+    data.download_indb(path)
+    data.download_indb(path)
+    assert path.read_text() == "the whole file" and len(calls) == 1

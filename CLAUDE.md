@@ -17,7 +17,7 @@ The full build plan is in `docs/PLAN.md`. Read it before starting any task, and 
 | Guideline chatbot | NLP (RAG: sentence-transformers + FAISS + LLM) | `src/diabetes_care/chatbot/` | Diabetes guideline PDFs in `docs/guidelines/` |
 | Insights | DS (EDA, statistics) | `notebooks/01_eda.ipynb` + app tab | CDC data |
 
-App: Streamlit in `app/streamlit_app.py` (6 tabs). Deploy: Docker + Hugging Face Spaces.
+App: Streamlit in `app/streamlit_app.py` (6 tabs). Deploy: Streamlit Community Cloud (free; Docker Spaces on Hugging Face need a paid plan).
 
 ## Where things run
 - Laptop (no GPU): all coding, EDA, risk model, NLP, the app.

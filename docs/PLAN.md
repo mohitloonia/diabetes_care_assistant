@@ -76,6 +76,8 @@ Streamlit only, no separate API: the app calls the functions in `src/` directly.
 - [ ] Let the chatbot call the food log as a tool, for questions like "Is my lunch of 2 chapati and dal okay?"
 
 ## 8. Deploy
-- [ ] Dockerfile
-- [ ] Hugging Face Spaces
+Streamlit Community Cloud, because Hugging Face now needs a paid plan for Docker Spaces.
+- [x] Shorter package list for the online app (`app/requirements.txt`, Python 3.11, CPU-only PyTorch)
+- [x] The app downloads its models, search data and food data by itself (tested in a clean copy)
+- [ ] Put it online: keys in Streamlit Cloud's settings, then test every page and the memory use
 - [ ] Final README with screenshots and live link

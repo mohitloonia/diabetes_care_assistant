@@ -10,6 +10,7 @@ visit) so that it is still there after opening another page, and is gone when th
 
 import base64
 import json
+import sys
 import time
 from collections.abc import Iterator
 from pathlib import Path
@@ -18,6 +19,9 @@ import altair as alt
 import pandas as pd
 import streamlit as st
 from PIL import Image
+
+# Streamlit Cloud installs the packages in app/requirements.txt but not our own code, so show Python where it is.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 from diabetes_care.chatbot.answer import answer_question
 from diabetes_care.config import DISCLAIMER

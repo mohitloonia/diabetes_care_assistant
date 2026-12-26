@@ -9,6 +9,7 @@ models/
 
 # Secrets: never on GitHub
 .env
+.streamlit/secrets.toml
 kaggle.json
 
 # Virtual environment and Python caches

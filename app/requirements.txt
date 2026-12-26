@@ -1,0 +1,38 @@
+# Packages for the online app only (Streamlit Community Cloud, Python 3.11).
+# It is shorter than the main requirements.txt: no notebooks, training or testing tools.
+# Streamlit Cloud finds this file first, because it is next to streamlit_app.py.
+# Keep the versions the same as in the main file.
+
+# Website
+streamlit==1.69.0
+altair==6.4.0
+python-dotenv==1.2.4
+
+# Data
+numpy==2.4.6
+pandas==3.1.2
+scipy==1.17.1
+matplotlib==3.11.2
+
+# Risk model (xgboost-cpu is the same XGBoost without the graphics-card parts)
+scikit-learn==1.9.1
+xgboost-cpu==3.2.0
+shap==0.51.0
+joblib==1.6.0
+
+# Food log
+spacy==3.8.21
+rapidfuzz==4.0.1
+openpyxl==3.1.5
+
+# Chatbot
+sentence-transformers==6.3.0
+faiss-cpu==1.16.1
+groq==1.7.0
+pypdf==7.4.2
+
+# Eye screening and model downloads. These are the CPU versions of PyTorch: the normal Linux ones
+# also install big graphics-card packages. The torch file works on Python 3.11 only.
+torch @ https://download.pytorch.org/whl/cpu/torch-2.16.0%2Bcpu-cp311-cp311-manylinux_2_28_x86_64.whl
+torchvision @ https://download.pytorch.org/whl/cpu/torchvision-0.29.2%2Bcpu-py3-none-manylinux_2_28_x86_64.whl
+huggingface_hub==2.8.0
