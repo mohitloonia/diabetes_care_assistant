@@ -7,7 +7,7 @@ maxUploadSize = 20  # MB, plenty for one eye photo
 [client]
 toolbarMode = "viewer"  # hides Streamlit's own "Deploy" button
 
-# Teal, so that red is only used for warnings. Light and dark mode follow the visitor's device.
+# Green accents, so that red is only used for warnings. Light and dark mode follow the visitor's device.
 [theme]
 headingFontSizes = ["2.25rem", "1.75rem", "1.25rem"]  # title, tab heading, form section
 headingFontWeights = [800, 700, 700]
@@ -25,10 +25,12 @@ borderColor = "#B9DAD5"
 # Chart colours checked for colour-blind readers: neighbouring colours stay easy to tell apart.
 chartCategoricalColors = ["#008B7C", "#D98A00", "#6D5BD0", "#D9577F", "#2F80D0"]
 
-[theme.dark]
-primaryColor = "#0C8A7E"
-backgroundColor = "#0B1517"
-secondaryBackgroundColor = "#14262A"
-textColor = "#E6F2F0"
-borderColor = "#28464A"
+[theme.dark]  # charcoal and mint
+primaryColor = "#0E866F"
+backgroundColor = "#121314"
+secondaryBackgroundColor = "#1E2122"
+textColor = "#F1F3F3"
+borderColor = "#3A4042"
+blueBackgroundColor = "#2A2E30"  # neutral message boxes (st.info) are grey; red and yellow keep their meaning
+blueTextColor = "#E3E8E9"
 chartCategoricalColors = ["#17A594", "#C9820F", "#8B7BE8", "#D65C86", "#3B8BDB"]

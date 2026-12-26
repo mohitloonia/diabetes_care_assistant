@@ -8,6 +8,7 @@ Nothing a person enters is saved: a result is kept in st.session_state (memory f
 visit) so that it is still there after opening another page, and is gone when the visit ends.
 """
 
+import base64
 import json
 import time
 from collections.abc import Iterator
@@ -31,6 +32,7 @@ from diabetes_care.risk.predict import GENERAL_HEALTH, predict_risk
 
 ABOUT_PATH = Path(__file__).with_name("about.md")
 BANNER_PATH = Path(__file__).with_name("banner.svg")
+BANNER_3D_DIR = Path(__file__).with_name("banner3d")
 ICONS_DIR = Path(__file__).with_name("icons")
 
 PAGES = {  # name: the text on its tab
@@ -49,6 +51,25 @@ HOME_CARDS = {  # page: (title, what it does, button text)
     "ask": ("Ask the guidelines", "Get answers from WHO and Indian guidelines, with the page numbers.",
             "Ask a question"),
 }
+BANNER_WORDS = {  # page: (headline, number, what the number means)
+    "risk": ("Know your risk early.", "253,680", "people in the survey data behind the risk check"),
+    "eyes": ("Small signs in the eye matter.", "195 of 202", "eyes that needed a doctor were flagged in our test"),
+    "food": ("Know the carbs on your plate.", "1,014", "foods in the Indian food list"),
+    "ask": ("Ask. See the source.", "3", "official guidelines behind the answers"),
+}
+# Every page uses the full width, with the menu at the top left, so nothing jumps when you change pages.
+# On Home, the menu stays in front of the 3D scene.
+# Streamlit's top bar becomes see-through and lets clicks pass, except on its own buttons.
+PAGE_STYLE = """<style>
+.stApp [data-testid="stHeader"] { background: transparent; }
+.stApp [data-testid="stHeader"], .stApp [data-testid="stHeader"] * { pointer-events: none; }
+.stApp [data-testid="stHeader"] button, .stApp [data-testid="stHeader"] button * { pointer-events: auto; }
+.stApp [data-testid="stMainBlockContainer"] { max-width: 100%; padding: 0 28px 60px; }
+.stApp [data-testid="stTabs"] [role="tablist"] { z-index: 1; width: fit-content; max-width: 100%; }
+.stApp [data-testid="stTabs"] [role="tab"][aria-selected="true"],
+.stApp [data-testid="stTabs"] [role="tab"] * { color: inherit; }
+@media (max-width: 560px) { .stApp [data-testid="stMainBlockContainer"] { padding: 40px 16px 60px; } }
+</style>"""
 
 HEALTH_QUESTIONS = {
     # model feature: the question, worded like the survey the model learned from
@@ -79,26 +100,35 @@ def open_page(page: str) -> None:
     st.session_state["page"] = PAGES[page]
 
 
+def open_banner_page() -> None:
+    """A card on the Home page was pressed: open the page it names."""
+    open_page(st.session_state["banner"]["open"])
+
+
 def home_tab() -> None:
-    st.image(str(BANNER_PATH), width="stretch", alt="Four pictures: a drop of blood, an eye, a plate of food and a chat")
-    st.header("Know your risk. Understand your food.")
-    st.markdown("Four AI tools that show the reasons or sources behind their results.")
+    """The full-page 3D scene: a small component of our own, because Streamlit has no 3D animation.
 
-    names = list(HOME_CARDS)
-    for pair in (names[:2], names[2:]):
-        for column, name in zip(st.columns(2), pair):
-            title, text, button = HOME_CARDS[name]
-            with column.container(border=True, height="stretch"):
-                st.image(str(ICONS_DIR / f"{name}.svg"), width=72, alt="")
-                st.subheader(title)
-                st.markdown(text)
-                st.button(button, type="primary", icon=":material/arrow_forward:", icon_position="right",
-                          on_click=open_page, args=(name,))
+    Python sends it the words, numbers and icons, and it sends back the page to open.
+    If 3D can't run, it shows banner.svg instead, and the cards still work.
+    """
+    def read(name: str) -> str:
+        return (BANNER_3D_DIR / name).read_text(encoding="utf-8")
 
-    people, foods, documents = st.columns(3)
-    people.metric("People in the survey data", "253,680", border=True)
-    foods.metric("Foods in the databank", "1,014", border=True)
-    documents.metric("Guideline documents", "3", border=True)
+    banner = st.components.v2.component(
+        "banner3d", html=read("banner.html").replace("{picture}", BANNER_PATH.read_text(encoding="utf-8")),
+        css=read("banner.css"), js=read("shapes.js") + read("banner.js"))
+    tools = []
+    for page, (title, text, button) in HOME_CARDS.items():
+        headline, number, meaning = BANNER_WORDS[page]
+        icon = base64.b64encode((ICONS_DIR / f"{page}.svg").read_bytes()).decode()  # the picture as text
+        tools.append({"page": page, "title": title, "text": text, "button": button, "headline": headline,
+                      "number": number, "meaning": meaning, "icon": f"data:image/svg+xml;base64,{icon}"})
+    banner(key="banner", data=tools, on_open_change=open_banner_page)
+
+
+def show_app_name() -> None:
+    """The app's name and warning at the top of a page. On Home, the 3D scene shows them in the same place."""
+    st.markdown("**Diabetes Care Assistant**  \nA student project that supports decisions. It never replaces a doctor.")
 
 
 def show_error(error: Exception) -> None:
@@ -194,7 +224,7 @@ def risk_form() -> dict | None:
 
 
 def show_risk_result(result: dict) -> None:
-    # "Lower risk" is blue, not green: it must not look like "all clear".
+    # "Lower risk" is blue (grey in dark mode), not green: it must not look like "all clear".
     box = {"Higher risk": st.error, "Lower risk": st.info}.get(result["label"], st.warning)
     box(result["advice"], title=result["label"], icon=":material/monitor_heart:")
     if result["reasons"]:
@@ -246,7 +276,7 @@ CHAT_EXAMPLES = ["What are the symptoms of diabetes?", "How should low blood sug
                  "Can I eat sugar-free ice cream?"]
 
 EYE_BOXES = {
-    # mode: (box colour, title, icon). "no_refer" is blue, not green: it must not look like "all clear".
+    # mode: (box colour, title, icon). "no_refer" is blue (grey in dark mode), not green: not "all clear".
     "refer": (st.error, "See an eye doctor", ":material/stethoscope:"),
     "uncertain": (st.warning, "Uncertain", ":material/help:"),
     "no_refer": (st.info, "No extra eye doctor visit suggested", ":material/visibility:"),
@@ -526,21 +556,27 @@ def chat_tab() -> None:
 
 
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")
-st.title("Diabetes Care Assistant")
-st.markdown("**A student project that supports decisions. It never replaces a doctor.**")
+on_home = st.session_state.get("page", PAGES["home"]) == PAGES["home"]
+st.html(PAGE_STYLE)
 
 # on_change="rerun" lets the Home buttons open a tab through st.session_state["page"].
 home, risk, eyes, food, chat, about = st.tabs(list(PAGES.values()), key="page", on_change="rerun")
 with home:
-    home_tab()
+    if on_home:  # on the other pages the 3D is switched off, so it uses no battery
+        home_tab()
 with risk:
+    show_app_name()
     risk_tab()
 with eyes:
+    show_app_name()
     eye_tab()
 with food:
+    show_app_name()
     food_tab()
 with chat:
+    show_app_name()
     chat_tab()
 with about:
+    show_app_name()
     st.header("About this project", icon=":material/info:", divider="blue")
     st.markdown(ABOUT_PATH.read_text(encoding="utf-8"))

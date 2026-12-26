@@ -1,0 +1,17 @@
+<div id="stage">
+  <svg id="heartbeat" viewBox="0 0 1000 500" preserveAspectRatio="none" aria-hidden="true">
+    <path d="M0 190H120l12-10 12 10h20l8 12 14-78 14 104 10-38h26l16-16 18 16H620l12-10 12 10h20l8 12 14-78 14 104 10-38h26l16-16 18 16H1000"/>
+  </svg>
+  <canvas id="canvas" role="img" aria-label="A 3D object made of dots. It changes shape for each tool."></canvas>
+  <!-- The normal banner. It is shown instead of the 3D object if 3D can't run. show_banner() puts banner.svg here. -->
+  <div id="backup" hidden>{picture}</div>
+
+  <div id="words">
+    <h1>Diabetes Care Assistant</h1>
+    <p>A student project that supports decisions. It never replaces a doctor.</p>
+    <h2 id="headline"></h2>
+  </div>
+  <div id="fact"><b id="number"></b><span id="meaning"></span></div>
+  <button id="pause" type="button">Pause</button>
+  <div id="cards"></div>
+</div>

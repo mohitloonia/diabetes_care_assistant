@@ -2,6 +2,7 @@
 
 import io
 import json
+import re
 
 import pandas as pd
 import pytest
@@ -58,13 +59,30 @@ def press(app: AppTest, label: str) -> None:
     next(b for b in app.button if b.label == label).click().run()
 
 
-@pytest.mark.parametrize("button, name", [
-    ("Check your risk", "Risk"), ("Upload a photo", "Eyes"), ("Add a meal", "Food"), ("Ask a question", "Ask")])
-def test_home_buttons_open_the_right_page(button, name):
-    app = open_app()
-    press(app, button)
+def go_to(app: AppTest, name: str) -> None:
+    """Open another page, like the menu does."""
+    app.session_state["page"] = tab(app, name).label
+    app.run()
     assert not app.exception
-    assert app.session_state["page"].endswith(name)
+
+
+def test_3d_banner_has_a_backup_and_a_shape_for_every_tool():
+    folder = PROJECT_ROOT / "app" / "banner3d"
+    script = (folder / "banner.js").read_text(encoding="utf-8")
+    assert (folder / "banner.html").read_text(encoding="utf-8").count("{picture}") == 1  # the normal banner goes here
+    assert re.search(r"three@\d+\.\d+\.\d+/", script)  # a fixed version, so an update can't break the page
+    for page in ("risk", "eyes", "food", "ask"):  # the same names as the Home cards
+        assert f"  {page}: {{ make:" in script
+
+
+def test_only_home_has_the_3d_page():
+    app = open_app()
+    for name in ("Risk", "Eyes", "Food", "Ask", "About"):
+        go_to(app, name)
+        assert "It never replaces a doctor." in tab(app, name).markdown[0].value
+        assert not tab(app, "Home").children  # the 3D is switched off
+    go_to(app, "Home")
+    assert tab(app, "Home").children
 
 
 def answer_step(app: AppTest) -> None:
@@ -120,7 +138,7 @@ def test_risk_check_shows_result_reasons_and_disclaimer():
     shown = " ".join(m.value for m in tab(app, "Risk").markdown)
     assert DISCLAIMER in shown and "BMI: 36" in shown
 
-    press(app, "Add a meal")  # opens another page: the result stays
+    go_to(app, "Food")  # opens another page: the result stays
     assert tab(app, "Risk").error
     press(app, "Back")  # the answers can change now, so the old result must go
     assert not tab(app, "Risk").error
@@ -193,7 +211,7 @@ def test_eye_photo_is_checked_once_even_after_opening_another_page(monkeypatch):
     result = decide([0.95, 0.03, 0.01, 0.005, 0.005], threshold=0.227) | {"heatmap": None, "explanation": "Why"}
     monkeypatch.setattr("diabetes_care.retina.predict.predict_retina", lambda photo: calls.append(1) or result)
     app = upload_photo(png())
-    press(app, "Add a meal")
+    go_to(app, "Food")
     assert tab(app, "Eyes").info[0].value == result["message"] and len(calls) == 1
 
 
@@ -229,7 +247,7 @@ def test_food_result_stays_after_opening_another_page_and_goes_when_replaced():
     app = open_app()
     app.text_input(key="meal").set_value("2 chapati, dal, 200 g rice")
     press(app, "Estimate carbs")
-    press(app, "Check your risk")  # opens another page
+    go_to(app, "Risk")  # opens another page
     food = tab(app, "Food")
     assert food.subheader[0].value == "About 94 g of carbs"
     assert "Boiled rice" in food.info[0].value and "51 g of 94 g" in food.info[0].value
@@ -306,7 +324,7 @@ def test_chat_tab_keeps_earlier_answers_until_cleared(monkeypatch):
     app = ask("one")
     app.text_input(key="question").set_value("two")
     press(app, "Ask")
-    press(app, "Add a meal")  # opens another page
+    go_to(app, "Food")  # opens another page
     chat = tab(app, "Ask")
     assert [t.value for t in chat.text] == ["two", "one"]  # newest first
     assert [i.value for i in chat.info] == ["Reply to two", "Reply to one"]  # each under its own question
