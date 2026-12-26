@@ -292,7 +292,7 @@ def ask(question: str) -> AppTest:
     return app
 
 
-SOURCE = {"title": "WHO guide", "page": 7, "text": "Take ~15 g of sugar * now", "score": 0.8}
+SOURCE = {"title": "WHO guide", "url": "https://example.org/who.pdf", "page": 7, "text": "Take ~15 g of sugar * now", "score": 0.8}
 
 
 @pytest.mark.parametrize("mode, box", [
@@ -316,6 +316,7 @@ def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
     assert DISCLAIMER in shown
     assert "[2] WHO guide, page 7" in [e.label for e in app.expander]
     assert [t.value for t in app.text] == ["a question", SOURCE["text"]]
+    assert any("(https://example.org/who.pdf#page=7)" in m.value for m in app.markdown)  # link to the source
 
 
 def test_chat_tab_keeps_earlier_answers_until_cleared(monkeypatch):

@@ -81,8 +81,8 @@ GUIDELINES = [
         url="https://www.nin.res.in/dietaryguidelines/pdfjs/locale/DGI_2024.pdf",
         filename="NIN_Dietary_Guidelines_2024.pdf",
         licence=("Personal use with credit; storing it electronically to create a product "
-                 "needs written permission from NIN"),
-        deployable=False,
+                 "needs written permission from NIN (asked for in Dec 2026)"),
+        deployable=True,  # my decision for a free, non-commercial college project; set to False if NIN objects
     ),
 ]
 

@@ -40,8 +40,10 @@ Work top to bottom, one module at a time. Tick a box (`- [x]`) when it is done.
 - [x] Retrieve + answer with an LLM, citing the source (Groq default, Claude optional, sources-only fallback)
 - [x] Check real Groq answers by hand against the PDFs (6 rounds; found wrong conclusions, so every answer now gets a second fact-check call)
 - [x] Say "I don't know" when the documents don't cover it + test
-- [x] Decide which documents go online: WHO + ICMR (reuse allowed with credit); NIN stays on the laptop
-- [ ] Add NIN online if they give written permission
+- [x] Decide which documents go online: all three, with credit and links (free, non-commercial college project)
+- [x] Email NIN for written permission (sent by 26 Dec 2026)
+- [ ] NIN's reply: note the answer here; take NIN offline if they object
+- [x] Store the search data in a private Hugging Face repo (`mohitloonia/diabetes-guidelines`; download tested, same results)
 
 ## 6. Eye screening (DL, on Kaggle)
 - [x] Kaggle account, notebook that clones this repo

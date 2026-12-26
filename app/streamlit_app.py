@@ -502,6 +502,8 @@ def show_answer(result: dict, typing: bool = False) -> None:
         number = f"[{source['number']}] " if "number" in source else ""
         with st.expander(f"{number}{source['title']}, page {source['page']}", icon=":material/menu_book:"):
             st.text(source["text"])  # plain text, exactly as in the guideline
+            # "#page=7" makes the browser open the PDF on page 7.
+            st.markdown(f"[Open page {source['page']} in the official document]({source['url']}#page={source['page']})")
 
     st.markdown(f"**{result['disclaimer']}**")
 
@@ -526,6 +528,8 @@ def chat_tab() -> None:
                 "If they don't cover your question, it says so.")
     st.caption("Each question is answered on its own, so write it in full. This website doesn't save it, but it is "
                "sent to an AI service (Groq) to write the answer. Don't include names or private details.")
+    st.caption("Guidelines © WHO, ICMR / Department of Health Research, and ICMR-National Institute of Nutrition. "
+               "This is a free, non-commercial college project. It is not linked to or approved by them.")
     show_examples(CHAT_EXAMPLES, key="question")
     with st.form("chat_form"):
         question = st.text_input("Your question", max_chars=300, key="question",

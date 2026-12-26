@@ -107,7 +107,7 @@ def safety_check(question: str) -> str | None:
 
 
 def source_list(passages: list[dict]) -> list[dict]:
-    keys = ("title", "page", "section", "text", "score")  # "section" only for flowchart boxes
+    keys = ("title", "url", "page", "section", "text", "score")  # "section" only for flowchart boxes
     return [{k: p[k] for k in keys if k in p} for p in passages]
 
 

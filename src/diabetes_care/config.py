@@ -45,3 +45,5 @@ CLAUDE_MODEL = "claude-haiku-5-5"
 # Trained models on Hugging Face Hub: "username/repo-name", set in .env after uploading.
 HF_RISK_REPO = os.getenv("HF_RISK_REPO", "")
 HF_RETINA_REPO = os.getenv("HF_RETINA_REPO", "")
+# The chatbot's search data (guideline text): keep this repo private, the text isn't ours to publish.
+HF_CHATBOT_REPO = os.getenv("HF_CHATBOT_REPO", "")

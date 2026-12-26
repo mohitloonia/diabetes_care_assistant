@@ -9,6 +9,7 @@ import json
 import re
 import sys
 from functools import lru_cache
+from pathlib import Path
 from typing import Callable
 
 import faiss
@@ -16,6 +17,7 @@ import numpy as np
 
 from diabetes_care.chatbot.documents import GUIDELINES_BY_KEY
 from diabetes_care.chatbot.index import CHUNKS_PATH, INDEX_PATH, embed_passages, embed_query, make_index
+from diabetes_care.config import HF_CHATBOT_REPO
 from diabetes_care.exception import CustomException
 
 TOP_K = 5
@@ -76,18 +78,29 @@ class Retriever:
             if i == -1:  # FAISS pads with -1 when the index has fewer than k chunks
                 continue
             chunk = self.chunks[i]
-            title = GUIDELINES_BY_KEY[chunk["doc_key"]].title
-            results.append({**chunk, "title": title, "score": round(float(score), 3)})
+            guideline = GUIDELINES_BY_KEY[chunk["doc_key"]]
+            results.append({**chunk, "title": guideline.title, "url": guideline.url, "score": round(float(score), 3)})
         return results
+
+
+def search_files() -> tuple[Path, Path]:
+    """The local index and chunks if they exist, else download them from Hugging Face Hub."""
+    if INDEX_PATH.exists() and CHUNKS_PATH.exists():
+        return INDEX_PATH, CHUNKS_PATH
+    if not HF_CHATBOT_REPO:
+        raise FileNotFoundError("No search data: run python -m diabetes_care.chatbot.index, "
+                                "or set HF_CHATBOT_REPO in .env")
+    from huggingface_hub import hf_hub_download  # only needed when downloading
+    return (Path(hf_hub_download(HF_CHATBOT_REPO, INDEX_PATH.name, repo_type="dataset")),
+            Path(hf_hub_download(HF_CHATBOT_REPO, CHUNKS_PATH.name, repo_type="dataset")))
 
 
 @lru_cache(maxsize=1)
 def get_retriever() -> Retriever:
-    """Load the saved index once. Build it first with: python -m diabetes_care.chatbot.index"""
+    """Load the saved index once, then reuse it."""
     try:
-        if not INDEX_PATH.exists():
-            raise FileNotFoundError(f"{INDEX_PATH} not found. Run: python -m diabetes_care.chatbot.index")
-        chunks = json.loads(CHUNKS_PATH.read_text(encoding="utf-8"))
-        return Retriever(faiss.read_index(str(INDEX_PATH)), chunks)
+        index_path, chunks_path = search_files()
+        chunks = json.loads(chunks_path.read_text(encoding="utf-8"))
+        return Retriever(faiss.read_index(str(index_path)), chunks)
     except Exception as e:
         raise CustomException(e, sys) from e

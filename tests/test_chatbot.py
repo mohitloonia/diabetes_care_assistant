@@ -6,10 +6,12 @@ need an API key, or cost money. One test uses the real index if it exists.
 
 import re
 
+import huggingface_hub
 import numpy as np
 import pytest
 
 from diabetes_care.chatbot import llm as llm_module
+from diabetes_care.chatbot import retrieve
 from diabetes_care.chatbot.answer import (LOW_SUGAR_NOTE, MESSAGES, MIN_SCORE, TEASPOON_NOTE, answer_question,
                                            remove_unexplained_referral_level, safety_check, unsupported_numbers)
 from diabetes_care.chatbot.chunking import split_words
@@ -78,7 +80,24 @@ def test_retriever_finds_the_matching_chunk():
     results = retriever.search("how much salt per day", k=3)
     assert results[0]["page"] == 91
     assert results[0]["title"].startswith("ICMR-NIN Dietary Guidelines")
+    assert results[0]["url"] == GUIDELINES_BY_KEY["nin_dgi_2024"].url  # so the app can link to the document
     assert results[0]["score"] >= results[1]["score"]  # best first
+
+
+def test_search_files_use_the_laptop_copy_first_then_the_hub(tmp_path, monkeypatch):
+    asked = []
+    monkeypatch.setattr(huggingface_hub, "hf_hub_download",
+                        lambda repo, name, repo_type: asked.append((repo, name, repo_type)) or name)
+    monkeypatch.setattr(retrieve, "HF_CHATBOT_REPO", "me/guidelines")
+    index, chunks = tmp_path / "guidelines.index", tmp_path / "chunks.json"
+    monkeypatch.setattr(retrieve, "INDEX_PATH", index)
+    monkeypatch.setattr(retrieve, "CHUNKS_PATH", chunks)
+    retrieve.search_files()
+    assert asked == [("me/guidelines", "guidelines.index", "dataset"), ("me/guidelines", "chunks.json", "dataset")]
+
+    index.write_text("index")
+    chunks.write_text("[]")
+    assert retrieve.search_files() == (index, chunks) and len(asked) == 2  # nothing downloaded
 
 
 @pytest.mark.parametrize("question, added", [
