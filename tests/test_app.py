@@ -285,7 +285,7 @@ def test_chat_tab_shows_each_safe_reply(monkeypatch, mode, box):
     app = ask("a question")
     assert MESSAGES[mode] in [b.value for b in getattr(tab(app, "Ask"), box)]
     assert DISCLAIMER in " ".join(m.value for m in tab(app, "Ask").markdown)
-    assert [t.value for t in app.text] == [s["text"] for s in sources]
+    assert [t.value for t in app.text] == ["a question"] + [s["text"] for s in sources]
 
 
 def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
@@ -296,7 +296,32 @@ def test_chat_tab_shows_a_written_answer_with_its_sources(monkeypatch):
     assert "Take \\~15 g \\~now [2]." in shown  # not shown as crossed-out text
     assert DISCLAIMER in shown
     assert "[2] WHO guide, page 7" in [e.label for e in app.expander]
-    assert app.text[0].value == SOURCE["text"]
+    assert [t.value for t in app.text] == ["a question", SOURCE["text"]]
+
+
+def test_chat_tab_keeps_earlier_answers_until_cleared(monkeypatch):
+    monkeypatch.setattr("diabetes_care.chatbot.answer.answer_question",
+                        lambda question: reply("dont_know", f"Reply to {question}"))
+    app = ask("one")
+    app.text_input(key="question").set_value("two")
+    press(app, "Ask")
+    press(app, "Add a meal")  # opens another page
+    chat = tab(app, "Ask")
+    assert [t.value for t in chat.text] == ["two", "one"]  # newest first
+    assert [i.value for i in chat.info] == ["Reply to two", "Reply to one"]  # each under its own question
+    press(app, "Clear chat")
+    assert not tab(app, "Ask").text
+
+
+def test_eye_tab_switches_between_heatmap_and_photo(monkeypatch):
+    result = decide([0.05, 0.05, 0.80, 0.05, 0.05], threshold=0.227)
+    result |= {"heatmap": Image.new("RGB", (50, 50)), "explanation": "Red areas"}
+    monkeypatch.setattr("diabetes_care.retina.predict.predict_retina", lambda photo: result)
+    app = upload_photo(png())
+    captions = lambda: [image.captions[0] for image in tab(app, "Eyes").image]
+    assert captions() == ["Red areas"]  # the explanation is there without pressing anything
+    app.segmented_control(key="eye_view").set_value("Photo").run()
+    assert not app.exception and captions() == ["Your photo, cropped to the eye"]
 
 
 def test_chat_tab_empty_question_and_failure(monkeypatch):

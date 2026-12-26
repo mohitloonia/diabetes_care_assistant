@@ -9,6 +9,8 @@ visit) so that it is still there after opening another page, and is gone when th
 """
 
 import json
+import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import altair as alt
@@ -21,6 +23,7 @@ from diabetes_care.config import DISCLAIMER
 from diabetes_care.exception import CustomException
 from diabetes_care.logger import logging
 from diabetes_care.nutrition.estimate import estimate_carbs
+from diabetes_care.retina.data import crop_to_square
 from diabetes_care.retina.predict import predict_retina
 from diabetes_care.risk.form import person_from_answers
 from diabetes_care.risk.insights import INSIGHTS_PATH
@@ -259,6 +262,9 @@ EYE_MEANINGS = {  # what each result means, for people who have not uploaded a p
 }
 
 
+EYE_PICTURE_WIDTH = 420  # pixels; narrower screens shrink it
+
+
 def show_possible_results() -> None:
     """The four possible results, two in each row, in the same colours as the real ones."""
     modes = list(EYE_BOXES)
@@ -277,10 +283,16 @@ def show_eye_result(result: dict, photo: Image.Image) -> None:
         return
 
     if result["heatmap"] is not None:
-        left, right = st.columns(2)
-        left.image(photo, caption="Your photo", alt="The uploaded retina photo")
-        right.image(result["heatmap"], caption=result["explanation"],
-                    alt="The same eye, with the areas that raised the referral score the most in red")
+        # The heatmap comes first, so everyone sees the explanation without having to press anything.
+        view = st.segmented_control("Picture", ["Heatmap", "Photo"], default="Heatmap", required=True,
+                                    key="eye_view", label_visibility="collapsed")
+        if view == "Heatmap":
+            st.image(result["heatmap"], width=EYE_PICTURE_WIDTH, caption=result["explanation"],
+                     alt="Your eye, with the areas that raised the referral score the most in red")
+        else:
+            # Cropped like the heatmap, so the eye stays in the same place when switching.
+            st.image(crop_to_square(photo), width=EYE_PICTURE_WIDTH, caption="Your photo, cropped to the eye",
+                     alt="The uploaded retina photo")
         st.caption("The heatmap helps explain the score. It does not mark disease.")
     else:
         st.markdown(result["explanation"])
@@ -428,14 +440,25 @@ def food_tab() -> None:
         show_food_result(st.session_state["food_result"])
 
 
-def show_answer(result: dict) -> None:
+def word_by_word(text: str) -> Iterator[str]:
+    """Give out the text one word at a time, so that st.write_stream looks like typing."""
+    for word in text.split(" "):
+        yield word + " "
+        time.sleep(0.02)
+
+
+def show_answer(result: dict, typing: bool = False) -> None:
     mode, answer = result["mode"], result["answer"]
     if mode == "answer":
         # "~" and "$" have a special meaning in Streamlit text ("~5~" is crossed out), so switch it off.
-        st.markdown(answer.replace("~", "\\~").replace("$", "\\$"))
+        text = answer.replace("~", "\\~").replace("$", "\\$")
+        if typing:
+            st.write_stream(word_by_word(text))
+        else:
+            st.markdown(text)
         st.caption("Written by an AI model from the guideline passages below. It can leave things out, "
                    "so open the passages to check. The numbers in [ ] show which passage was used.")
-    elif mode == "emergency":
+    elif mode == "emergency":  # never typed out: this must be readable at once
         st.error(answer, title="Get help now", icon=":material/emergency:")
     elif mode == "ask_doctor":
         st.warning(answer, title="Please ask your doctor", icon=":material/stethoscope:")
@@ -446,10 +469,23 @@ def show_answer(result: dict) -> None:
         st.markdown("**Sources**")
     for source in result["sources"]:
         number = f"[{source['number']}] " if "number" in source else ""
-        with st.expander(f"{number}{source['title']}, page {source['page']}"):
+        with st.expander(f"{number}{source['title']}, page {source['page']}", icon=":material/menu_book:"):
             st.text(source["text"])  # plain text, exactly as in the guideline
 
     st.markdown(f"**{result['disclaimer']}**")
+
+
+def question_bubble(question: str) -> None:
+    with st.chat_message("user", avatar=":material/person:"):
+        st.text(question)  # plain text, so symbols in a question can't change how it looks
+
+
+def answer_bubble():
+    return st.chat_message("assistant", avatar=":material/stethoscope:")
+
+
+def clear_chat() -> None:
+    st.session_state["chat"] = []
 
 
 @st.fragment
@@ -463,20 +499,29 @@ def chat_tab() -> None:
     with st.form("chat_form"):
         question = st.text_input("Your question", max_chars=300, key="question",
                                  placeholder="What are the symptoms of diabetes?")
-        pressed = st.form_submit_button("Ask", type="primary")
-    if pressed:
-        st.session_state.pop("chat_result", None)
-        if not question.strip():
-            st.warning("Please type a question first.")
-            return
-        try:
-            with st.spinner("Searching the guidelines... The first question can take a minute."):
-                st.session_state["chat_result"] = answer_question(question)
-        except CustomException as error:
-            logging.error(str(error))
-            st.error("Something went wrong, so there is no answer. Please try again. In an emergency, call 108.")
-    if "chat_result" in st.session_state:
-        show_answer(st.session_state["chat_result"])
+        pressed = st.form_submit_button("Ask", type="primary", icon=":material/send:")
+
+    earlier = list(st.session_state.setdefault("chat", []))  # (question, result) pairs, oldest first
+    if pressed and not question.strip():
+        st.warning("Please type a question first.")
+    elif pressed:
+        question_bubble(question)
+        with answer_bubble():
+            try:
+                with st.spinner("Searching the guidelines... The first question can take a minute."):
+                    result = answer_question(question)
+                st.session_state["chat"].append((question, result))
+                show_answer(result, typing=True)
+            except CustomException as error:
+                logging.error(str(error))
+                st.error("Something went wrong, so there is no answer. Please try again. In an emergency, call 108.")
+
+    for old_question, old_result in reversed(earlier):  # newest first, right under the question box
+        question_bubble(old_question)
+        with answer_bubble():
+            show_answer(old_result)
+    if st.session_state["chat"]:
+        st.button("Clear chat", icon=":material/delete:", on_click=clear_chat)
 
 
 st.set_page_config(page_title="Diabetes Care Assistant", page_icon=":material/health_and_safety:")

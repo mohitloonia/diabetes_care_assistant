@@ -94,13 +94,18 @@ def even_out_lighting(img: Image.Image, blur_radius: float = 10) -> Image.Image:
     return Image.fromarray(np.clip(4 * arr - 4 * blurred + 128, 0, 255).astype(np.uint8))
 
 
-def prepare_image(img: Image.Image, size: int = IMAGE_SIZE) -> Image.Image:
-    """Crop, square, resize and even out lighting: shared by training and prediction."""
+def crop_to_square(img: Image.Image) -> Image.Image:
+    """Cut away the black border, then pad to a square so resizing doesn't stretch the round eye."""
     img = crop_black_border(img.convert("RGB"))
-    side = max(img.size)  # pad to a square so resizing doesn't stretch the round eye
+    side = max(img.size)
     square = Image.new("RGB", (side, side))
     square.paste(img, ((side - img.width) // 2, (side - img.height) // 2))
-    return even_out_lighting(square.resize((size, size), Image.Resampling.LANCZOS))
+    return square
+
+
+def prepare_image(img: Image.Image, size: int = IMAGE_SIZE) -> Image.Image:
+    """Crop, square, resize and even out lighting: shared by training and prediction."""
+    return even_out_lighting(crop_to_square(img).resize((size, size), Image.Resampling.LANCZOS))
 
 
 def save_prepared(img: Image.Image, target) -> None:

@@ -62,10 +62,10 @@ Streamlit only, no separate API: the app calls the functions in `src/` directly.
   - [x] Eye screening
   - [x] Food log
   - [x] Ask the guidelines
-- [ ] New look, one part at a time
+- [x] New look, one part at a time
   - [x] Part 1: Home page with cards, ring chart on Food
   - [x] Part 2: risk questions in 3 steps
-  - [ ] Part 3: chat bubbles on Ask, Photo / Heatmap switch on Eyes
+  - [x] Part 3: chat bubbles on Ask, Photo / Heatmap switch on Eyes
 - [ ] Disclaimer on every result
 
 ## Optional extra (after step 7)
